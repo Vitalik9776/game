@@ -57,6 +57,6 @@ function gameOver(reason) {
   syncUI();
   if (score > best) { best = score; try { localStorage.setItem('scootergame_best', String(best)); } catch (e) {} }
   for (let i = 0; i < 24; i++) {
-    particles.push({ x: player.x, y: 0.6 + Math.random(), z: Z_PLAYER * 0.0, vx: (Math.random() - 0.5) * 6, vy: 3 + Math.random() * 5, vz: (Math.random() - 0.5) * 4, life: 0.8 + Math.random() * 0.5, col: ['#ffcc33', '#ff6644', '#ffffff'][i % 3], screen: true });
+    particles.push({ x: player.x, y: 0.6 + Math.random(), z: 0, vx: (Math.random() - 0.5) * 6, vy: 3 + Math.random() * 5, vz: (Math.random() - 0.5) * 4, life: 0.8 + Math.random() * 0.5, col: ['#ffcc33', '#ff6644', '#ffffff'][i % 3], screen: true });
   }
 }

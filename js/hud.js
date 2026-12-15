@@ -58,6 +58,7 @@ function drawHUDInner() {
 }
 
 function render() {
+  camLat = player.x * follow; // narrow screens: the camera follows the rider sideways (player.x is eased)
   ctx.save();
   if (shake > 0 && state === STATE.OVER) {
     ctx.translate((Math.random() - 0.5) * 12 * shake, (Math.random() - 0.5) * 12 * shake);
@@ -66,7 +67,7 @@ function render() {
     ctx.translate(Math.sin(time * 2.2) * 3 * ui() * drunkK, Math.sin(time * 1.7) * 1.2 * ui() * drunkK);
   }
   drawBackground();
-  if (menuK > 0.002) ctx.translate(0, -H * 0.17 * menuK); // menu: lift the street so the rider stands above the buttons
+  if (menuK > 0.002) ctx.translate(0, -H * 0.1 * menuK); // menu: lift the street so the rider stands above the buttons
   drawGround();
   drawCurbs();
   drawCity();

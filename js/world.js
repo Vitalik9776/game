@@ -10,7 +10,7 @@ function nearD(x, y, z) { return camDepth(z, y) - NEAR; }
 function projW(v) {
   const x = v[0], y = v[1], z = v[2];
   const Z = Math.max(NEAR, camDepth(z, y));
-  return [vpX + x * scaleX * F_PROJ / Z, horizonY + (camH - y) * f * F_PROJ / Z];
+  return [vpX + (x - camLat) * scaleX * F_PROJ / Z, horizonY + (camH - y) * f * F_PROJ / Z];
 }
 // pts: world vertices [x, y, z]; returns clipped world polygon (possibly empty)
 function clipNear(pts) {
@@ -186,17 +186,18 @@ function drawGroundImage(c, img, x0, x1, z0, z1, y, tilesX, tileLen, scrollZ, al
 // PHASES frames of the textured ground (one per scroll phase) and blit the matching one each frame.
 const GROUND_PERIOD = 7.5; // lcm of asphalt tile 2.5 and paving tile 1.5
 const PHASES = 48;
-let groundCache = [], groundCacheKey = '';
+let groundCache = [], groundCacheKey = '', GM = 0;
 function buildGroundCache() {
-  const key = W + 'x' + H + 'x' + DPR;
+  const key = W + 'x' + H + 'x' + DPR + 'x' + GM;
   if (key === groundCacheKey && groundCache.length) return;
   groundCacheKey = key;
   groundCache = [];
   const zFar = DRAW_DIST + 10;
   const swOuter = ROAD_HALF + SW_W;
   for (let i = 0; i < PHASES; i++) {
-    const cv = makeCanvas(Math.round(W * DPR), Math.round(H * DPR));
+    const cv = makeCanvas(Math.round((W + 2 * GM) * DPR), Math.round(H * DPR));
     const c = cv.getContext('2d');
+    // cache is GM px wider than the screen on each side, so a laterally shifted blit still covers both edges
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     const ph = GROUND_PERIOD * i / PHASES;
     drawGroundImage(c, paveTex, -swOuter, -ROAD_HALF, -3, zFar, 0.12, 1, 1.5, ph, 1);
@@ -216,10 +217,32 @@ function drawGround() {
   quad([P(-40, 0, -3), P(-swOuter, 0, -3), P(-swOuter, 0, zFar), P(-40, 0, zFar)], '#a9a59c');
   quad([P(swOuter, 0, -3), P(40, 0, -3), P(40, 0, zFar), P(swOuter, 0, zFar)], '#a9a59c');
   // sidewalks with paving texture
+  // Cache is rendered with camLat = 0. A lateral camera offset shifts every ground point on a
+  // scanline by the same amount (same depth), so blit the cache one scanline at a time with that shift.
+  const savedLat = camLat;
+  // margin: max lateral shift (outer lane, bottom scanline) plus room for screen shake / drunk sway
+  {
+    const depthB = Math.max(0.5, (camH * f * F_PROJ) / (H + 0.5 - horizonY));
+    GM = Math.ceil(2.5 * follow * scaleX * F_PROJ / depthB) + 16;
+  }
+  camLat = 0;
+  vpX += GM; // render the cache shifted right by the margin into the wider canvas
   buildGroundCache();
+  vpX -= GM;
+  camLat = savedLat;
   let ph = ((distance % GROUND_PERIOD) + GROUND_PERIOD) % GROUND_PERIOD;
   const ci = Math.round(ph / GROUND_PERIOD * PHASES) % PHASES;
-  ctx.drawImage(groundCache[ci], 0, 0, W, H);
+  const src = groundCache[ci];
+  const cw = W + 2 * GM;
+  if (Math.abs(camLat) < 1e-6) {
+    ctx.drawImage(src, -GM, 0, cw, H);
+  } else {
+    for (let sy = 0; sy < H; sy++) {
+      const depth = (sy + 0.5 - horizonY) > 0.5 ? (camH * f * F_PROJ) / (sy + 0.5 - horizonY) : 1e6;
+      const dx = -camLat * scaleX * F_PROJ / depth;
+      ctx.drawImage(src, 0, Math.round(sy * DPR), src.width, Math.max(1, Math.round(DPR)), dx - GM, sy, cw, 1.02);
+    }
+  }
 
   // subtle darkening toward road edges (wear / dirt near gutters)
   for (const s of [-1, 1]) {
@@ -516,13 +539,13 @@ function drawCity() {
     for (const side of [-1, 1]) {
       const id = i * 2 + (side > 0 ? 1 : 0) + 1000;
       const len = period - 0.15 - hsh(id * 3) * 0.9;
-      const h = 2.6 + hsh(id * 5) * 5.5;
+      const h = 4.5 + hsh(id * 5) * 7.5; // some roofs stay below the camera, taller houses rise above the horizon
       const b = {
         id, z: z + hsh(id * 7) * 0.3, len, h,
         depth: 3 + hsh(id * 11) * 2,
         col: BLD_COLORS[Math.floor(hsh(id * 17) * BLD_COLORS.length)],
         roof: ROOF_COLORS[Math.floor(hsh(id * 19) * ROOF_COLORS.length)],
-        pitched: hsh(id * 23) > 0.55 && h < 5.5,
+        pitched: hsh(id * 23) > 0.55 && h < 7.5,
         roofH: 0.8 + hsh(id * 29) * 0.6,
         shop: hsh(id * 31) > 0.6,
         door: ['#5a3420', '#2f4f6f', '#7a2e2e', '#3b5d3a'][Math.floor(hsh(id * 37) * 4)]

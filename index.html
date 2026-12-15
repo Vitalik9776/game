@@ -26,21 +26,33 @@
 <div id="ui">
   <div id="menu" class="screen on">
     <div class="top">
-      <div class="chip likes" title="Nasbírané lajky"><svg class="ic"><use href="#i-heart"/></svg><span id="wallet">0</span></div>
-      <div class="chip best" title="Nejlepší skóre"><svg class="ic"><use href="#i-cup"/></svg><span id="bestV">0</span></div>
-      <div class="grow"></div>
-      <button class="round" id="btnSettings" aria-label="Nastavení"><svg class="ic"><use href="#i-gear"/></svg></button>
-    </div>
-    <h1 class="logo">Scooter<span>game</span></h1>
-    <div class="grow"></div>
-    <div class="bottom">
-      <button class="btn play" id="btnPlay">Hrát</button>
-      <div class="hint">nebo stiskni mezerník</div>
-      <div class="nav">
-        <button class="btn navb shop" data-sheet="shop"><svg class="ic"><use href="#i-cart"/></svg>Obchod</button>
-        <button class="btn navb mis" data-sheet="missions"><svg class="ic"><use href="#i-target"/></svg>Mise<i class="dot" id="mDot"></i></button>
-        <button class="btn navb help" data-sheet="help"><svg class="ic"><use href="#i-help"/></svg>Jak hrát</button>
+      <button class="btn tag" data-sheet="missions">Mise<i class="dot" id="mDot"></i></button>
+      <div class="chips">
+        <div class="chip likes" title="Nasbírané lajky"><svg class="ic"><use href="#i-heart"/></svg><span id="wallet">0</span></div>
+        <div class="chip best" title="Nejlepší skóre"><svg class="ic"><use href="#i-cup"/></svg><span id="bestV">0</span></div>
       </div>
+      <button class="btn sq" id="btnSettings" aria-label="Nastavení"><svg class="ic"><use href="#i-gear"/></svg></button>
+    </div>
+    <svg class="logo" viewBox="0 0 400 226" role="img" aria-label="Scootergame">
+      <defs>
+        <linearGradient id="lgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff27a"/><stop offset=".55" stop-color="#ffd23f"/><stop offset="1" stop-color="#ff8a1f"/></linearGradient>
+        <linearGradient id="lgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc1e2"/><stop offset="1" stop-color="#ff3d8b"/></linearGradient>
+      </defs>
+      <g transform="rotate(-5 200 113)">
+        <path d="M92 196v18a7 7 0 0 0 14 0v-16M288 198v11a6 6 0 0 0 12 0v-11M196 204v9a5 5 0 0 0 10 0v-9" fill="#6b3df0" stroke="#1b1233" stroke-width="5"/>
+        <path d="M22 62Q8 30 52 26L150 14Q200 2 250 16L352 24Q394 30 380 70L388 150Q392 196 340 194L250 206Q200 216 150 204L58 196Q10 196 16 150Z" fill="#6b3df0" stroke="#1b1233" stroke-width="7" stroke-linejoin="round"/>
+        <path d="M40 60Q34 42 60 40L150 28Q200 18 250 30L340 38" fill="none" stroke="#9a7bff" stroke-width="6" stroke-linecap="round"/>
+        <g font-family="Impact, 'Arial Black', 'Segoe UI Black', system-ui, sans-serif" font-weight="900" font-style="italic" text-anchor="middle" stroke="#1b1233" stroke-linejoin="round" paint-order="stroke">
+          <text x="200" y="110" font-size="86" textLength="336" lengthAdjust="spacingAndGlyphs" fill="url(#lgA)" stroke-width="13">SCOOTER</text>
+          <text x="214" y="184" font-size="78" textLength="246" lengthAdjust="spacingAndGlyphs" fill="url(#lgB)" stroke-width="13">GAME</text>
+        </g>
+      </g>
+    </svg>
+    <div class="grow"></div>
+    <div class="tap">Klepni a hraj</div>
+    <div class="bottom">
+      <button class="btn wide help" data-sheet="help"><svg class="ic"><use href="#i-help"/></svg>Jak hrát</button>
+      <button class="btn wide shop" data-sheet="shop"><svg class="ic"><use href="#i-cart"/></svg>Obchod</button>
     </div>
   </div>
 
@@ -87,6 +99,7 @@
 <script src="js/logic.js"></script>
 <script src="js/world.js"></script>
 <script src="js/entities.js"></script>
+<script src="js/character.js"></script>
 <script src="js/rider.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/menu.js"></script>

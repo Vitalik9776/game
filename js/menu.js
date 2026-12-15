@@ -77,7 +77,8 @@ function renderSheet() {
 function openSheet(kind) { sheetKind = kind; renderSheet(); $('sheetB').scrollTop = 0; syncUI(); }
 function closeSheet() { sheetKind = ''; syncUI(); }
 
-$('btnPlay').addEventListener('click', function () { startGame(); });
+// like in arcade runners: tap anywhere on the menu (outside its buttons) to start
+$('menu').addEventListener('click', function (e) { if (!e.target.closest('button')) startGame(); });
 $('btnAgain').addEventListener('click', function () { if (overTimer > 0.6) startGame(); });
 $('btnMenu').addEventListener('click', function () { sfx.ui(); goMenu(); });
 $('btnPause').addEventListener('click', function () { sfx.ui(); pauseGame(); });

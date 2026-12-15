@@ -35,5 +35,7 @@ window.__game = {
   get drunk() { return drunkT; },
   forceDebuff(t) { drunkT = (t === undefined ? DEBUFF_T : t); if (drunkT > 0) drunkK = 1; },
   get obstacles() { return obstacles.map(o => ({ lane: o.lane, z: o.z, type: o.type })); },
-  get jumpY() { return player.jumpY; }
+  get jumpY() { return player.jumpY; },
+  addWoman(lane, z, spr) { obstacles.push({ lane: lane, x: laneX(lane), z: z, type: 'woman', hit: false, spr: spr || (1 + Math.floor(Math.random() * 3)), phWave: Math.random() * Math.PI * 2, phSway: Math.random() * Math.PI * 2 }); },
+  clearObstacles() { obstacles = []; }
 };

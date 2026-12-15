@@ -63,7 +63,8 @@ function spawnRow() {
   for (const c of chosen) obstacles.push({ lane: c.lane, x: laneX(c.lane), z: z, type: c.type, hit: false,
       hair: ['#5a3420', '#1f1a17', '#b5651d', '#8a5a2b'][Math.floor(Math.random() * 4)],
       dress: ['#d6336c', '#7b4fd6', '#2f8fd6', '#e07b39', '#3aa76d'][Math.floor(Math.random() * 5)],
-      variant: Math.floor(Math.random() * BOTTLE_SPRITES.length) });
+      variant: Math.floor(Math.random() * BOTTLE_SPRITES.length),
+      phWave: Math.random() * Math.PI * 2, phSway: Math.random() * Math.PI * 2 });
 
   // likes: prefer a free lane in this row
   if (Math.random() < 0.75) {

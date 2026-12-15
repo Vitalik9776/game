@@ -2,7 +2,8 @@
 
 // ---------- Rider animation ----------
 // The rider is a single sprite, so all motion is procedural:
-//  - lean:   a spring follows the sideways speed, the body bends into lane changes and settles with
+// The figure itself is drawn in character.js; this file drives its pose:
+//  - lean:   a spring follows the sideways speed, the body leans into lane changes and settles with
 //            a little overshoot (plus a sway while drunk and a gentle idle sway in the menu)
 //  - squash: a second spring stretches the rider on take-off and squashes him on landing
 //  - kick:   a short periodic dip while riding, like pushing off
@@ -46,16 +47,6 @@ function updateRider(dt) {
   }
 }
 
-// Draw the sprite in horizontal strips shifted sideways: the wheel stays planted, the head moves the most.
-function drawBent(img, w, h, bend, yOff) {
-  if (Math.abs(bend) < 0.002) { ctx.drawImage(img, -w / 2, -h + yOff, w, h); return; }
-  const N = 20, iw = img.naturalWidth, ih = img.naturalHeight;
-  for (let i = 0; i < N; i++) {
-    const k = 1 - (i + 0.5) / N; // 1 = top of the sprite, 0 = ground
-    ctx.drawImage(img, 0, i * ih / N, iw, ih / N, -w / 2 + bend * h * k * k, -h + yOff + i * h / N, w, h / N + 0.75);
-  }
-}
-
 // Player: rider on a scooter seen from behind
 function drawPlayer() {
   const z = 0, p = persp(z);
@@ -69,32 +60,30 @@ function drawPlayer() {
   ctx.beginPath(); ctx.ellipse(cx, groundPix + 3, 0.42 * u, 0.1 * u, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  const img = SPRITES.rider;
-  if (!img.complete || !img.naturalWidth) return;
   const riding = state === STATE.PLAY && player.onGround;
   const bobY = riding ? Math.sin(player.bob) * 0.015 : 0;
-  const kick = riding ? Math.pow(Math.max(0, Math.sin(player.bob * 0.3)), 10) : 0;
+  // one leg pushes off the road now and then; in the menu he stands with that foot on the ground
+  const kick = riding ? Math.pow(Math.max(0, Math.sin(player.bob * 0.3)), 6) : (state === STATE.START ? 1 : 0);
   const breathe = state === STATE.START ? Math.sin(time * 2) * 0.008 : 0;
-  let sy = anim.sq * (1 - 0.03 * kick + breathe);
+  let sy = anim.sq * (1 + breathe);
   const sxk = 1 / Math.sqrt(anim.sq); // keep the volume: taller = thinner
-  const h = 1.95 * u, w = h * img.naturalWidth / img.naturalHeight;
-  let bend = anim.lean * 0.2;
+  const pose = { lean: anim.lean, kick: kick, air: Math.min(1, jy / 0.5), hair: -(anim.sq - 1) * 0.3 + (riding ? Math.sin(player.bob * 2) * 0.006 : 0) };
 
   ctx.save();
   ctx.translate(cx, groundPix - (jy + bobY) * uy);
   if (c) {
     const e = 1 - Math.pow(1 - c.k, 3);
     if (c.tumble) {
-      ctx.translate(c.dir * e * 0.45 * u, -0.5 * w * e); // ends lying on his side on the road
+      ctx.translate(c.dir * e * 0.45 * u, -0.25 * u * e); // ends lying on his side on the road
       ctx.rotate(c.dir * e * Math.PI / 2);
     } else {
       ctx.rotate(c.dir * e * 0.1); sy *= 1 - 0.07 * e;   // out of battery: slump
     }
-    bend = 0;
+    pose.lean = 0; pose.kick = 0;
   } else {
     ctx.rotate(anim.lean * 0.5);
   }
   ctx.scale(sxk, sy);
-  drawBent(img, w, h, bend, 0.02 * u);
+  drawRiderFigure(u, pose);
   ctx.restore();
 }

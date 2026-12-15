@@ -17,7 +17,8 @@ js/input.js       klávesnice a dotyková gesta
 js/logic.js       generování překážek, pohyb, kolize
 js/world.js       kreslení ulice, domů a pozadí
 js/entities.js    kreslení překážek, lajků a powerbank
-js/rider.js       animace a kreslení jezdce
+js/character.js   kreslená postava jezdce (vektorově, bez obrázku)
+js/rider.js       animace jezdce (náklon, skok, pád)
 js/hud.js         HUD a hlavní funkce render()
 js/menu.js        menu, obchod, mise, nastavení
 js/main.js        herní smyčka
