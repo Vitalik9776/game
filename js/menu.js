@@ -1,0 +1,117 @@
+'use strict';
+
+// ---------- Menu / overlay UI (HTML on top of the canvas) ----------
+const $ = id => document.getElementById(id);
+const HEART = '<svg class="ic"><use href="#i-heart"/></svg>';
+let sheetKind = '';
+function sheetOpen() { return sheetKind !== ''; }
+function syncUI() {
+  $('menu').classList.toggle('on', state === STATE.START);
+  $('over').classList.toggle('on', state === STATE.OVER && overShown);
+  $('pause').classList.toggle('on', state === STATE.PAUSE);
+  $('btnPause').classList.toggle('on', state === STATE.PLAY);
+  $('sheet').classList.toggle('on', sheetOpen());
+  $('wallet').textContent = save.likes;
+  $('bestV').textContent = best;
+  $('mDot').classList.toggle('on', MISSIONS.some((m, i) => save.m[i].p >= mTarget(i)));
+}
+function showOver() {
+  overShown = true;
+  $('overR').textContent = overReason;
+  $('overS').textContent = score;
+  $('overL').textContent = likeCount;
+  $('overB').textContent = best;
+  $('overNew').classList.toggle('on', newBest);
+  syncUI();
+  $('btnAgain').focus({ preventScroll: true });
+}
+
+const SHOP_COST = [50, 120, 250, 450, 800];
+const SHOP = [
+  { k: 'batt', name: 'Výdrž baterie', desc: 'Baterie se vybíjí o 5 % pomaleji za každou úroveň', max: 5, cost: l => SHOP_COST[l] },
+  { k: 'charge', name: 'Silnější powerbanka', desc: 'Každá powerbanka dobije o 4 % víc za každou úroveň', max: 5, cost: l => SHOP_COST[l] },
+  { k: 'shields', name: 'Helma', desc: 'Zachrání tě při jednom nárazu. Na jedno použití, max. 3 v zásobě', max: 3, cost: () => 80 }
+];
+function renderSheet() {
+  let title = '', html = '';
+  if (sheetKind === 'shop') {
+    title = 'Obchod';
+    html = '<div class="it"><div class="tx"><small>Lajky z jízd tu utratíš za vylepšení.</small></div><div class="chip likes">' + HEART + save.likes + '</div></div>';
+    SHOP.forEach(function (it, i) {
+      const lvl = save[it.k], full = lvl >= it.max, cost = full ? 0 : it.cost(lvl);
+      html += '<div class="it"><div class="tx"><b>' + it.name + ' <span style="opacity:.6">' + lvl + '/' + it.max + '</span></b><small>' + it.desc + '</small>' +
+        '<div class="bar"><i style="width:' + (100 * lvl / it.max) + '%"></i></div></div>' +
+        (full ? '<button class="btn sm off" disabled>Max</button>'
+              : '<button class="btn sm" data-buy="' + i + '"' + (save.likes < cost ? ' disabled' : '') + '>' + HEART + ' ' + cost + '</button>') + '</div>';
+    });
+  } else if (sheetKind === 'missions') {
+    title = 'Mise';
+    MISSIONS.forEach(function (m, i) {
+      const tg = mTarget(i), p = Math.min(save.m[i].p, tg), done = p >= tg;
+      html += '<div class="it"><div class="tx"><b>' + m.text(tg) + '</b><small>' + p + ' / ' + tg + ' · úroveň ' + (save.m[i].l + 1) + '</small>' +
+        '<div class="bar"><i style="width:' + (100 * p / tg) + '%"></i></div></div>' +
+        '<button class="btn sm' + (done ? '' : ' off') + '" data-claim="' + i + '"' + (done ? '' : ' disabled') + '>' + HEART + ' +' + mReward(i) + '</button></div>';
+    });
+  } else if (sheetKind === 'help') {
+    title = 'Jak hrát';
+    html = '<h3>Na mobilu</h3><ul class="keys">' +
+      '<li><em>Přejeď vlevo / vpravo</em> – změna pruhu (jde i klepnutím na kraj obrazovky)</li>' +
+      '<li><em>Přejeď nahoru</em> nebo klepni doprostřed – skok přes nízké zábrany</li>' +
+      '<li><em>Přejeď dolů</em> – rychlý dopad ze skoku</li></ul>' +
+      '<h3>Na klávesnici</h3><ul class="keys">' +
+      '<li><em>← → / A D</em> – změna pruhu</li><li><em>↑ / W / mezerník</em> – skok, <em>↓ / S</em> – rychlý dopad</li><li><em>Esc / P</em> – pauza</li></ul>' +
+      '<h3>Pravidla</h3><ul class="keys">' +
+      '<li>Sbírej <em>lajky</em> (+10 bodů) – utratíš je v obchodě.</li>' +
+      '<li>Baterie se vybíjí, dobíjej ji <em>powerbankami</em>.</li>' +
+      '<li>Vyhýbej se lidem a popelnicím. <em>Lahve</em> tě opijí: zpomalí tě a prohodí ovládání.</li></ul>';
+  } else if (sheetKind === 'settings') {
+    title = 'Nastavení';
+    html = '<div class="it"><div class="tx"><b>Hudba</b></div><button class="btn sm' + (save.music ? '' : ' off') + '" data-toggle="music">' + (save.music ? 'Zapnuto' : 'Vypnuto') + '</button></div>' +
+      '<div class="it"><div class="tx"><b>Zvukové efekty</b></div><button class="btn sm' + (save.sound ? '' : ' off') + '" data-toggle="sound">' + (save.sound ? 'Zapnuto' : 'Vypnuto') + '</button></div>' +
+      '<div class="it"><div class="tx"><b>Vibrace</b><small>Jen na zařízeních, která je podporují</small></div><button class="btn sm' + (save.vib ? '' : ' off') + '" data-toggle="vib">' + (save.vib ? 'Zapnuto' : 'Vypnuto') + '</button></div>' +
+      (document.documentElement.requestFullscreen ? '<div class="it"><div class="tx"><b>Celá obrazovka</b></div><button class="btn sm" data-toggle="fs">' + (document.fullscreenElement ? 'Ukončit' : 'Zapnout') + '</button></div>' : '');
+  }
+  $('sheetT').textContent = title;
+  $('sheetB').innerHTML = html;
+}
+function openSheet(kind) { sheetKind = kind; renderSheet(); $('sheetB').scrollTop = 0; syncUI(); }
+function closeSheet() { sheetKind = ''; syncUI(); }
+
+$('btnPlay').addEventListener('click', function () { startGame(); });
+$('btnAgain').addEventListener('click', function () { if (overTimer > 0.6) startGame(); });
+$('btnMenu').addEventListener('click', function () { sfx.ui(); goMenu(); });
+$('btnPause').addEventListener('click', function () { sfx.ui(); pauseGame(); });
+$('btnResume').addEventListener('click', function () { sfx.ui(); resumeGame(); });
+$('btnQuit').addEventListener('click', function () {
+  // leaving a run from pause still banks the likes collected so far
+  save.likes += likeCount; persist();
+  sfx.ui(); goMenu();
+});
+$('btnSettings').addEventListener('click', function () { sfx.ui(); openSheet('settings'); });
+$('sheetX').addEventListener('click', function () { sfx.ui(); closeSheet(); });
+$('sheet').addEventListener('click', function (e) { if (e.target === $('sheet')) closeSheet(); });
+document.querySelectorAll('[data-sheet]').forEach(function (b) {
+  b.addEventListener('click', function () { sfx.ui(); openSheet(b.dataset.sheet); });
+});
+$('sheetB').addEventListener('click', function (e) {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.buy !== undefined) {
+    const it = SHOP[+b.dataset.buy], lvl = save[it.k];
+    if (lvl >= it.max || save.likes < it.cost(lvl)) return;
+    save.likes -= it.cost(lvl); save[it.k]++; persist(); sfx.buy(); buzz(20);
+  } else if (b.dataset.claim !== undefined) {
+    const i = +b.dataset.claim;
+    if (save.m[i].p < mTarget(i)) return;
+    save.likes += mReward(i); save.m[i].l++; save.m[i].p = 0; persist(); sfx.buy(); buzz(20);
+  } else if (b.dataset.toggle === 'music') { save.music = !save.music; persist(); sfx.ui(); }
+  else if (b.dataset.toggle === 'sound') { save.sound = !save.sound; persist(); sfx.ui(); }
+  else if (b.dataset.toggle === 'vib') { save.vib = !save.vib; persist(); buzz(30); }
+  else if (b.dataset.toggle === 'fs') {
+    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    if (p && p.then) p.then(renderSheet, function () {});
+    return;
+  }
+  renderSheet(); syncUI();
+});
+syncUI();
