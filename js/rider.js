@@ -107,7 +107,14 @@ function r2deformRider(d) {
     const d0 = r2disp(y0, d), d1 = r2disp(y1, d);
     r2ctx.drawImage(body, 0, y0, sw, (y1 - y0), 0, R2_OFF_Y + y0 + d0, sw, (R2_OFF_Y + y1 + d1) - (R2_OFF_Y + y0 + d0) + 0.3);
   }
-  r2drawColumns(0, R2_ARM_X, r2dispArm, d, arm);
+  // arm: its displacement depends only on y, so draw it as full-width horizontal strips (same pixels,
+  // 27x fewer drawImage calls than drawing it column by column)
+  for (let i = 0; i < R2_NSTRIP; i++) {
+    const y0 = sh * i / R2_NSTRIP, y1 = sh * (i + 1) / R2_NSTRIP;
+    const d0 = r2dispArm(y0, d), d1 = r2dispArm(y1, d);
+    const dy0 = R2_OFF_Y + y0 + d0, dy1 = R2_OFF_Y + y1 + d1;
+    r2ctx.drawImage(arm, 0, y0, R2_ARM_X, (y1 - y0), 0, dy0, R2_ARM_X, (dy1 - dy0) + 0.3);
+  }
 }
 
 // Player: rider on a scooter seen from behind (layered rider2 sprite)
