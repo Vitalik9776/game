@@ -12,6 +12,7 @@ const anim = { lean: 0, leanV: 0, sq: 1, sqV: 0, prevX: 0, crash: null };
 
 function resetRiderAnim() {
   anim.lean = 0; anim.leanV = 0; anim.sq = 1; anim.sqV = 0; anim.prevX = player.x; anim.crash = null;
+  rider2BobT = 0;
 }
 function dust(n, spread) {
   for (let i = 0; i < n; i++) {
@@ -28,6 +29,7 @@ function riderCrashed(tumble) {
 
 function updateRider(dt) {
   if (dt <= 0) return;
+  if (player.onGround) rider2BobT += dt;   // bob pauses while airborne
   const vx = (player.x - anim.prevX) / dt; anim.prevX = player.x;
   let target = Math.max(-0.3, Math.min(0.3, vx * 0.028));
   if (state === STATE.PLAY && drunkK > 0) target += Math.sin(time * 3.1) * 0.09 * drunkK;
@@ -47,7 +49,68 @@ function updateRider(dt) {
   }
 }
 
-// Player: rider on a scooter seen from behind
+// ---------- Rider variant A (layered, from our preview-rider2-anim.html / index.html) ----------
+// Replaces the vector cartoon rider (character.js is kept but no longer drawn).
+// Layers 133x400: rider2Scooter (rigid), rider2Body, rider2Arm (left hand locked on grip).
+// Draw order: shadow -> scooter -> body -> arm.
+// Bob: body +-2.5 px at 141 px rider height (scaled with rendered size), 0.9 Hz sine, only while riding on the ground.
+const R2_SRC = {
+  scooter: 'assets/rider2/rider2-scooter.png',
+  body: 'assets/rider2/rider2-rider-body.png',
+  arm: 'assets/rider2/rider2-rider-arm.png',
+  shadow: 'assets/rider2/rider2-shadow-shape.png',
+  shadowRider: 'assets/rider2/rider2-shadow-rider.png'
+};
+const R2 = {};
+for (const k in R2_SRC) { const im = new Image(); im.src = R2_SRC[k]; R2[k] = im; }
+const R2_SPR_H = 400, R2_KNEE_Y = 232, R2_ANKLE_Y = 300, R2_GAME_H = 141;
+const R2_AMP = 2.5, R2_FREQ = 0.9;
+const R2_NSTRIP = 400, R2_OFF_Y = 20;
+const R2_ARM_X = 27, R2_ELBOW_Y = 120, R2_HAND_Y0 = 140, R2_HAND_Y1 = 155, R2_BLEND_Y1 = 165;
+const R2_SH_PAD_X = 40, R2_SH_PAD_Y = 20;
+let rider2BobT = 0;
+const r2off = document.createElement('canvas');
+const r2ctx = r2off.getContext('2d');
+function r2ready(im) { return im && im.complete && im.naturalWidth; }
+function r2disp(y, d) {
+  if (y <= R2_KNEE_Y) return d;
+  if (y >= R2_ANKLE_Y) return 0;
+  return d * (R2_ANKLE_Y - y) / (R2_ANKLE_Y - R2_KNEE_Y);
+}
+function r2dispArm(y, d) {
+  let k;
+  if (y <= R2_ELBOW_Y) k = 1;
+  else if (y < R2_HAND_Y0) k = (R2_HAND_Y0 - y) / (R2_HAND_Y0 - R2_ELBOW_Y);
+  else if (y <= R2_HAND_Y1) k = 0;
+  else if (y < R2_BLEND_Y1) k = (y - R2_HAND_Y1) / (R2_BLEND_Y1 - R2_HAND_Y1);
+  else k = 1;
+  return r2disp(y, d) * k;
+}
+function r2drawColumns(x0, x1, fn, d, img) {
+  const sh = img.height;
+  for (let x = x0; x < x1; x++) {
+    for (let i = 0; i < R2_NSTRIP; i++) {
+      const y0 = sh * i / R2_NSTRIP, y1 = sh * (i + 1) / R2_NSTRIP;
+      const d0 = fn(y0, d), d1 = fn(y1, d);
+      const dy0 = R2_OFF_Y + y0 + d0, dy1 = R2_OFF_Y + y1 + d1;
+      r2ctx.drawImage(img, x, y0, 1, (y1 - y0), x, dy0, 1, (dy1 - dy0) + 0.3);
+    }
+  }
+}
+function r2deformRider(d) {
+  const body = R2.body, arm = R2.arm;
+  if (r2off.width !== body.width) { r2off.width = body.width; r2off.height = body.height + 40; }
+  r2ctx.clearRect(0, 0, r2off.width, r2off.height);
+  const sw = body.width, sh = body.height;
+  for (let i = 0; i < R2_NSTRIP; i++) {
+    const y0 = sh * i / R2_NSTRIP, y1 = sh * (i + 1) / R2_NSTRIP;
+    const d0 = r2disp(y0, d), d1 = r2disp(y1, d);
+    r2ctx.drawImage(body, 0, y0, sw, (y1 - y0), 0, R2_OFF_Y + y0 + d0, sw, (R2_OFF_Y + y1 + d1) - (R2_OFF_Y + y0 + d0) + 0.3);
+  }
+  r2drawColumns(0, R2_ARM_X, r2dispArm, d, arm);
+}
+
+// Player: rider on a scooter seen from behind (layered rider2 sprite)
 function drawPlayer() {
   const z = 0, p = persp(z);
   const u = scaleX * p, uy = f * p; // pixels per world unit at the player's depth (horizontal / vertical)
@@ -55,19 +118,32 @@ function drawPlayer() {
   const c = anim.crash;
   const jy = player.jumpY + (c ? c.y : 0);
 
-  // shadow shrinks when jumping
-  ctx.save(); ctx.globalAlpha *= 0.35 / (1 + jy * 0.6); ctx.fillStyle = '#000';
-  ctx.beginPath(); ctx.ellipse(cx, groundPix + 3, 0.42 * u, 0.1 * u, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
+  const S = u;
+  const h = 1.95 * S;           // rider + scooter height in px = this version's rider height (RIDER_FRAC of screen)
+  const img = R2.scooter;
+  const w = r2ready(img) ? h * img.naturalWidth / img.naturalHeight : h * 133 / 400;
+  const rs = h / R2_SPR_H;      // sprite px -> screen px
+  const riding = player.onGround && state === STATE.PLAY;
+  const ph = riding ? Math.sin(2 * Math.PI * R2_FREQ * rider2BobT) : 0;
+  const d = R2_AMP * (R2_SPR_H / R2_GAME_H) * ph;   // sprite px
 
-  const riding = state === STATE.PLAY && player.onGround;
-  const bobY = riding ? Math.sin(player.bob) * 0.015 : 0;
-  // one leg pushes off the road now and then; in the menu he stands with that foot on the ground
-  const kick = riding ? Math.pow(Math.max(0, Math.sin(player.bob * 0.3)), 6) : (state === STATE.START ? 1 : 0);
-  const breathe = state === STATE.START ? Math.sin(time * 2) * 0.008 : 0;
-  let sy = anim.sq * (1 + breathe);
+  // shaped shadow on the ground (not rotated / squashed); fades with jump height
+  const shScale = 1 / (1 + jy * 0.6);
+  if (r2ready(img) && r2ready(R2.shadow)) {
+    ctx.save();
+    ctx.globalAlpha *= shScale;
+    const top0 = groundPix - h + 0.02 * S;   // shadow stays on the ground while jumping
+    const shx = cx - w / 2 - R2_SH_PAD_X * rs, shy = top0 - R2_SH_PAD_Y * rs;
+    ctx.drawImage(R2.shadow, shx, shy, R2.shadow.naturalWidth * rs, R2.shadow.naturalHeight * rs);
+    if (r2ready(R2.shadowRider)) {
+      ctx.drawImage(R2.shadowRider, shx, shy + d * 0.25 * rs, R2.shadowRider.naturalWidth * rs, R2.shadowRider.naturalHeight * rs);
+    }
+    ctx.restore();
+  }
+
+  const bobY = 0; // scooter stays rigid; only the rider bobs
+  let sy = anim.sq;
   const sxk = 1 / Math.sqrt(anim.sq); // keep the volume: taller = thinner
-  const pose = { lean: anim.lean, kick: kick, air: Math.min(1, jy / 0.5), hair: -(anim.sq - 1) * 0.3 + (riding ? Math.sin(player.bob * 2) * 0.006 : 0) };
 
   ctx.save();
   ctx.translate(cx, groundPix - (jy + bobY) * uy);
@@ -79,11 +155,16 @@ function drawPlayer() {
     } else {
       ctx.rotate(c.dir * e * 0.1); sy *= 1 - 0.07 * e;   // out of battery: slump
     }
-    pose.lean = 0; pose.kick = 0;
   } else {
     ctx.rotate(anim.lean * 0.5);
   }
   ctx.scale(sxk, sy);
-  drawRiderFigure(u, pose);
+  if (r2ready(img) && r2ready(R2.body) && r2ready(R2.arm)) {
+    // rigid scooter
+    ctx.drawImage(img, -w / 2, -h + 0.02 * S, w, h);
+    // rider: body + arm, deformed at sprite resolution then scaled once
+    r2deformRider(d);
+    ctx.drawImage(r2off, -w / 2, -h + 0.02 * S - R2_OFF_Y * rs, r2off.width * rs, r2off.height * rs);
+  }
   ctx.restore();
 }
