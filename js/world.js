@@ -700,8 +700,8 @@ function drawCity() {
 // so each sidewalk has a lamp every 24 units. Some of the rows in between have one tree on one side.
 // No furniture in the rows of a cross street. Everything is derived from the row index, so it never changes.
 const SW_PERIOD = 6.0;
-function swLampSide(i) { return (i & 1) ? 0 : (((i >> 1) & 1) ? 1 : -1); }             // 0 = no lamp in this row
-function swTreeSide(i) { if (!(i & 1)) return 0; const h = hsh(i * 41 + 7); return h < 0.17 ? -1 : (h < 0.34 ? 1 : 0); }
+function swLampSide(i) { if (diff().crossing && xsGapRow(i + 1)) return 0; return (i & 1) ? 0 : (((i >> 1) & 1) ? 1 : -1); }             // 0 = no lamp in this row
+function swTreeSide(i) { if (!(i & 1) || (diff().crossing && xsGapRow(i + 1))) return 0; const h = hsh(i * 41 + 7); return h < 0.17 ? -1 : (h < 0.34 ? 1 : 0); }
 function swTreeHere(i, side) { return swTreeSide(i) === side; }
 // furniture whose z (relative to the rider) lies in [z0, z1]
 function sidewalkItems(z0, z1) {

@@ -2,7 +2,7 @@
 
 // ---------- Traffic: small cars on the road ----------
 // Two kinds: a white estate car with a flashing roof light bar (ambulance) and a black boxy SUV. They live in the normal
-// obstacles list (type 'ambulance' / 'suv') and use the normal collision test in update(); a hit ends the run with "Hovado!".
+// obstacles list (type 'ambulance' / 'suv') and use the normal collision test in update(); a hit ends the run ("Nemáš reflexy závodníka!" / "Potkal jsi hranatou legendu!").
 // Two directions:
 //  - oncoming (dir -1): appears far ahead and drives towards the rider;
 //  - from behind (dir +1): a "!" shows at the bottom of the screen in its lane and the car honks, then (after CAR_WARN s)
@@ -36,6 +36,7 @@ function carKeep() {
 // lane L is clear between the rider and the far end, and every obstacle row ahead still has a passable road lane
 // outside L and the other reserved lanes
 function carLaneClear(L) {
+  if (xsVehBusy()) return false;                                  // a vehicle crosses / is about to cross at an intersection (intersection.js)
   if (obstacles.some(o => o.lane === L && o.z > -2.6 && o.z < CAR_SPAWN_Z + 3)) return false;
   if (energies.some(e => e.lane === L && e.z > -1)) return false;
   const excl = carKeep().concat([L]);
@@ -64,7 +65,7 @@ function trafficUpdate(dt) {
   if (carPlan) {
     carPlan.t += dt;
     if (trySpawnCar() || (carPlan && carPlan.t > 10)) { carPlan = null; carTimer = (4.2 - 2 * diff) * (0.75 + Math.random() * 0.5); }
-  } else if (obstacles.filter(isCar).length < 2) {
+  } else if (obstacles.filter(isCar).length < 2 && !xsVehBusy()) {
     carTimer -= dt;
     if (carTimer <= 0 && distance > 50) {
       const busy = obstacles.filter(isCar).map(o => o.lane).concat(carKeep());
@@ -112,7 +113,49 @@ function drawCarWarnings() {
 }
 
 // ---------- drawing: a small car, oncoming (front towards the camera) or from behind (rear towards the camera) ----------
+// Baked sprites: the car is drawn by the live code below (drawCarLive) once per (type, direction, depth bucket, lateral bucket, beacon phase)
+// into an offscreen canvas; per frame it is one drawImage (+ the soft ground shadow). Depth buckets are 10 % apart, so the sprite is scaled by
+// at most +-5 %; the lateral bucket (0.2 world units) keeps the visible side of the body right. Very close cars are drawn live.
+let carSpritesOn = true;
 function drawCar(o) {
+  if (carSpritesOn && drawCarSprite(o)) return;
+  drawCarLive(o, false);
+}
+function drawCarSprite(o) {
+  const C = CARS[o.type], back = o.dir > 0;
+  const near = o.z - C.L / 2, dn = near + K_CAM;
+  if (dn < 2.4) return false;
+  const bk = Math.round(Math.log(dn) / Math.log(1.1)), dnb = Math.pow(1.1, bk);
+  const dx = o.x - camLat;
+  let dxq = Math.round(dx / 0.2) * 0.2; if (dxq === 0) dxq = dx >= 0 ? 0.02 : -0.02;
+  const ph = o.type === 'ambulance' ? Math.floor(time * 7) % 2 : 0;
+  const key = 'car' + o.type + (back ? 'b' : 'f') + '|' + bk + '|' + Math.round(dxq * 10) + '|' + ph;
+  let spr = bakeGet(key);
+  const nearB = dnb - K_CAM;
+  if (!spr) {
+    const fo = { type: o.type, dir: o.dir, x: camLat + dxq, z: nearB + C.L / 2, ph: 0 };
+    const x0 = fo.x - C.w / 2 - 0.2, x1 = fo.x + C.w / 2 + 0.2, y1 = C.H + 0.3, z0 = nearB - 0.05, z1 = nearB + C.L;
+    let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    for (const x of [x0, x1]) for (const y of [0, y1]) for (const z of [z0, z1]) {
+      const p = projW([x, y, z]); minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+    }
+    const pad = 0.34 * scaleX * persp(nearB);                        // head lamp / beacon glow circles reach beyond the box
+    minX = Math.floor(minX - pad); minY = Math.floor(minY - pad); maxX = Math.ceil(maxX + pad); maxY = Math.ceil(maxY + pad);
+    const t0 = time;
+    time = (ph + 0.5) / 7;                                           // the beacon colour of this phase
+    spr = bakeCanvas(key, maxX - minX, maxY - minY, DPR, minX, minY, () => drawCarLive(fo, true));
+    time = t0;
+    if (!spr) return false;
+    spr.rx = sx(fo.x, nearB); spr.ry = projY(nearB, 0);              // screen point of the near foot, the sprite's anchor
+  }
+  const k = dnb / dn;
+  const bounce = Math.sin(o.ph * 17) * 0.012;                        // the live car lifts its body by this
+  const rx = sx(o.x, near), ry = projY(near, bounce);
+  softShadow(o.x, o.z, C.w * 0.85, C.L * 0.35, 0.45);
+  ctx.drawImage(spr.cv, rx + (spr.ox - spr.rx) * k, ry + (spr.oy - spr.ry) * k, spr.w * k, spr.h * k);
+  return true;
+}
+function drawCarLive(o, noShadow) {
   const C = CARS[o.type], amb = o.type === 'ambulance', back = o.dir > 0;
   const near = o.z - C.L / 2, far = o.z + C.L / 2;
   if (near + K_CAM < NEAR + 0.2) return;
@@ -125,7 +168,7 @@ function drawCar(o) {
   const n0 = near + nS[0], n1 = near + nS[1], f1 = far - fS[1], f0 = far - fS[0];
   const col = amb ? { top: '#eef1f3', side: '#cfd5d9', front: '#f7f8f9', glass: '#1b2833', cab: '#dfe3e6', pillar: '#c9cdd0' }
                   : { top: '#2a3037', side: '#121519', front: '#1b1f24', glass: '#0c1117', cab: '#181c21', pillar: '#15181b' };
-  softShadow(o.x, o.z, C.w * 0.85, C.L * 0.35, 0.45);
+  if (!noShadow) softShadow(o.x, o.z, C.w * 0.85, C.L * 0.35, 0.45);
   const sideX = o.x > camLat ? x0 : x1, cabX = o.x > camLat ? cx0 : cx1; // the side facing the camera axis
   const wheel = (wz, wx) => quad([P(wx, 0, wz - 0.27), P(wx, 0.44, wz - 0.27), P(wx, 0.44, wz + 0.27), P(wx, 0, wz + 0.27)], '#0d0e10');
   wheel(far - 0.5, sideX); wheel(near + 0.5, sideX);
