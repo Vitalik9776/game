@@ -105,6 +105,7 @@ $('diffRow').addEventListener('keydown', function (e) {
 });
 renderDiff();
 $('btnAgain').addEventListener('click', function () { if (overTimer > 0.6) startGame(); });
+$('btnRevive').addEventListener('click', function () { if (overTimer > 0.6) { sfx.ui(); reviveGame(); } });
 $('btnMenu').addEventListener('click', function () { sfx.ui(); goMenu(); });
 $('btnPause').addEventListener('click', function () { sfx.ui(); pauseGame(); });
 $('btnResume').addEventListener('click', function () { sfx.ui(); resumeGame(); });

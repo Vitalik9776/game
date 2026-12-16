@@ -1,13 +1,16 @@
 'use strict';
 
 // ---------- Curving street (visual only: gameplay, lanes and hitboxes stay straight) ----------
-// The street bends smoothly left / right in the later phase of the game. OutRun-style, but in world units: every world point (x, z) is drawn at
+// The street bends smoothly left / right: 4 gentle curves in the first cycle, the full schedule (up to blind bends) from block 12 on. OutRun-style, but in world units: every world point (x, z) is drawn at
 // x + cvX(z), where cvX(z) is the lateral offset of the street's centre line at depth z relative to the rider's tangent: cvX = double integral of
 // the curvature k(s) along the street (s = distance + z; k > 0 bends right, k < 0 left). So the rider and the camera stay upright and
 // level, the street under the rider is straight and only the part ahead swings away. Everything that projects through sx() / projW() bends with it
 // (strips, kerbs, dashes, houses, stalls, trees, lamps, obstacles, pick-ups, cars); long polygons are subdivided along z (pathWorld), the textured
 // ground cache is blitted one scanline at a time with the offset (as it already is for the lateral camera follow).
-const CV_B0 = 12;                    // first curved block (blocks are XS_BLOCK_ROWS * 6 = 120 u long, one cross street each at 96..114)
+const CV_B0 = 12;                    // first block of the full curve schedule (blocks are XS_BLOCK_ROWS * 6 = 120 u long, one cross street each at 96..114)
+// the first cycle (blocks 0..11) gets 4 gentle curves, left / right pairs inside the 4-block heading groups: block 0 stays straight (the run starts
+// straight), 1 left + 2 right, block 3 straight, 4 left + 5 right - all in the first city stretch (the market starts at u 708, inside block 5's cross street)
+const CV_FIRST = [1, 2, 4, 5];
 const CV_BLK = XS_BLOCK_ROWS * 6;
 const CV_U0 = 4, CV_E = 22, CV_H = 40, CV_LEN = CV_U0 + 2 * CV_E + CV_H;   // a curve occupies u = 4..88 of its block (the cross street at 96.. stays straight)
 const CV_XIN = ROAD_HALF + SW_W;     // lateral position of the house facades (inner edge of the sidewalks)
@@ -24,7 +27,8 @@ function cvZ(i) { return i < CV_N1 ? CV_Z0 + i * CV_STEP1 : CV_Z0 + (CV_N1 - 1) 
 // curve number i (0 = left gentle, 1 = right gentle, 2 = left medium, ...): pairs of opposite curves, so the street's net heading returns to 0
 function cvBlock(i) { return i < 6 ? CV_B0 + 4 * (i >> 1) + (i & 1) : CV_B0 + 12 + 2 * (i - 6); }     // i = 6 / 7: the blind bends left / right (blocks 24 / 26)
 function cvOfBlock(b) {
-  const j = b - CV_B0; if (j < 0) return null;
+  if (b < CV_B0) { const i = CV_FIRST.indexOf(b), K = CV_KINDS[0]; return i < 0 ? null : { amp: K.amp * (i & 1 ? 1 : -1), E: K.E, H: K.H, u0: CV_U0, blind: false }; }
+  const j = b - CV_B0;
   const g = j >> 2, ph = j & 3, K = CV_KINDS[g % CV_KINDS.length];
   if (K.blind ? (ph & 1) : ph > 1) return null;
   const s = K.blind ? (ph ? 1 : -1) : (ph ? 1 : -1);
@@ -44,9 +48,9 @@ function cvPart(u, E, H) {                                           // integral
   const v = Math.min(u - E - H, E); return E / 2 + H + v - ei(v / E);
 }
 function cvHeading(s) {                                              // accumulated heading (rad) of the street at s, 0 outside the curve groups
-  const b = Math.floor(s / CV_BLK), j = b - CV_B0; if (j < 0) return 0;
-  let th = 0; const g0 = (j >> 2) << 2;
-  for (let q = g0; q <= j; q++) { const cb = cvOfBlock(CV_B0 + q); if (!cb) continue; th += cb.amp * (q === j ? cvPart(s - b * CV_BLK - cb.u0, cb.E, cb.H) : cvPart(1e9, cb.E, cb.H)); }
+  const b = Math.floor(s / CV_BLK); if (b < 0) return 0;
+  let th = 0; const g0 = (b >> 2) << 2;                              // groups of 4 blocks (CV_B0 is a multiple of 4)
+  for (let q = g0; q <= b; q++) { const cb = cvOfBlock(q); if (!cb) continue; th += cb.amp * (q === b ? cvPart(s - b * CV_BLK - cb.u0, cb.E, cb.H) : cvPart(1e9, cb.E, cb.H)); }
   return th;
 }
 // called once per frame before drawing: fills the offset table for z = -8..956 ahead of the rider and the horizon (sky) shift
@@ -57,7 +61,7 @@ function curveFrame() {
     k[i] = CV.force !== null ? CV.force * (1 - cvSm((z - 160) / 160)) : cvK(distance + z);   // a forced constant curve fades out beyond ~160 u
     if (Math.abs(k[i]) > mx) mx = Math.abs(k[i]);
   }
-  CV.on = mx > 1e-7; CV.armed = CV.force !== null || distance > CV_B0 * CV_BLK - 200;   // armed: from shortly before the first curve on, the ground cache keeps its wider margin
+  CV.on = mx > 1e-7; CV.armed = CV.force !== null || distance > CV_FIRST[0] * CV_BLK - 200;   // armed: from shortly before the first curve on, the ground cache keeps its wider margin
   if (!CV.on) { CV.sky = 0; CV.occ = false; return; }
   const i0 = Math.round(-CV_Z0 / CV_STEP1);                          // sample at z = 0
   th[i0] = 0; c[i0] = 0;

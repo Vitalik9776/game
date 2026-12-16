@@ -25,6 +25,7 @@ let slipBanana = false;      // the current slip comes from a banana peel (marke
 let invulnT = 0;              // s of invulnerability after a helmet saved the rider
 let countdown = 0;            // s left of the 3-2-1 countdown after resuming from pause
 let overShown = false, newBest = false;
+let likesBanked = 0;          // likes of this run already added to the wallet (a revived run must not add them twice)
 let menuK = 1;                // 1 = menu camera (world lifted above the buttons), 0 = gameplay
 
 // ---------- Battery tuning ----------
@@ -45,7 +46,7 @@ function reset() {
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
   drunkT = 0; drunkK = 0; slipT = 0; slipBanana = false; brocT = 0; brocK = 0;
-  invulnT = 0; countdown = 0;
+  invulnT = 0; countdown = 0; likesBanked = 0;
   resetRiderAnim();
 }
 
@@ -53,11 +54,27 @@ function startGame() { reset(); prevPassable = null; prevRowDist = 0; state = ST
 function goMenu() { reset(); state = STATE.START; syncUI(); }
 function pauseGame() { if (state !== STATE.PLAY) return; state = STATE.PAUSE; touch = null; syncUI(); }
 function resumeGame() { if (state !== STATE.PAUSE) return; state = STATE.PLAY; countdown = 1.5; syncUI(); }
+// "Jet dál (reklama)" on the game over card: the rider gets up and the run goes on from the same spot (distance, likes, speed, world stay),
+// with the 3-2-1 countdown of a resume from pause and the helmet's grace period (invulnT does not tick during the countdown, see update()).
+function reviveGame() {
+  if (state !== STATE.OVER) return;
+  for (let i = obstacles.length - 1; i >= 0; i--) {                 // the obstacle the rider crashed into: knocked away like after a helmet save
+    const o = obstacles[i]; if (Math.abs(o.z) > 2.5 || Math.abs(o.x - player.x) > 1.6) continue;
+    if (o.type === 'woman' || o.type === 'womanDog') obstacles.splice(i, 1); else o.got = true;   // the grace period never protects against a girl
+  }
+  if (battery < 50) battery = battery <= 0 ? 100 : 50;               // empty battery: recharge, so the rider does not die again right away
+  player.jumpY = 0; player.vy = 0; player.onGround = true;
+  resetRiderAnim();                                                  // upright on the scooter again
+  shake = 0; overTimer = 0; overReason = ''; overShown = false; newBest = false; touch = null;
+  invulnT = 1.5;                                                     // same as after a helmet save (logic.js)
+  state = STATE.PLAY; countdown = 1.5;                               // same as resumeGame()
+  syncUI();
+}
 function gameOver(reason) {
   state = STATE.OVER; overTimer = 0; overReason = reason || 'Náraz!';
   shake = overReason === 'Došla baterie!' ? 0 : 0.5;
   newBest = score > best && score > 0; overShown = false; touch = null;
-  save.likes += likeCount;
+  save.likes += likeCount - likesBanked; likesBanked = likeCount;
   save.m[0].p = Math.max(save.m[0].p, Math.floor(distance));
   save.m[1].p = Math.max(save.m[1].p, likeCount);
   persist();
