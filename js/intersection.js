@@ -232,7 +232,7 @@ function xsAfterCity() {
   for (const q of XS_LIST) {
     if (q.r0 > 95 || q.r0 - 4.9 + K_CAM < NEAR + 0.5) continue;
     const st = xsSignalState(q.m);
-    for (const s of [-1, 1]) xsMast(s, q.r0 - 4.9, st);   // 0.5 before the stop line, on the side the rider arrives from
+    for (const s of [-1, 1]) cvClip(s * 3.4, q.r0 - 4.9, 2.0, () => xsMast(s, q.r0 - 4.9, st));   // 0.5 before the stop line, on the side the rider arrives from
   }
 }
 
@@ -250,13 +250,13 @@ function xsAfterCity() {
 // 0.2 s between swipes, 0.3 s reaction after the vehicle shows up in the gap between the houses - see patches / xsim.js): the opening between the houses is
 // narrow (xsVehClip) and shrinks as the rider approaches, so the vehicle is seen only ~1 s before it crosses; with the PR #4 arrival offsets
 // (up to 0.2 s AFTER the centre crossed the axis) a rider on one pavement had to reach the opposite pavement (4 lane changes) in less time than it
-// takes, and 2-3 % of all cases were impossible. Now the centre has always crossed the axis 0.7 s (ambulance) / 0.8 s (SUV) .. 1.3 s before the rider
-// arrives at speed 9 (0.4 / 0.5 s at speed 26; dMax / XS_OFF_MIN / XS_OFF_K): worst-case spare time >= 0.65 s, no case impossible.
+// takes, and 2-3 % of all cases were impossible. Now the centre has always crossed the axis 0.7 s .. 1.3 s before the rider
+// arrives at speed 9 (0.4 s at speed 26; the SUV uses the ambulance's speed and timing; dMax / XS_OFF_MIN / XS_OFF_K): worst-case spare time >= 0.65 s, no case impossible.
 const XS_VEH = {
   ambulance: { L: 4.2, H: 1.75, D: 1.7, V: 4.0, X0: 8.5, dMax: -0.7,  // length (x), height, depth (z), speed (u/s), hidden start |x|,
     shd: { hMax: 1.5, f0: 0.01, f1: 0.995, wf: [0.226, 0.8], wy: 0.3, wr: 0.3,   // shadow profile (fraction of length from the rear, height in m)
       prof: [[0.008, 0.2], [0.008, 0.52], [0.0857, 1.5], [0.486, 1.5], [0.674, 0.87], [0.933, 0.76], [0.995, 0.57], [0.995, 0.2]] } },
-  suv:       { L: 3.8, H: 2.0, D: 1.8, V: 4.4, X0: 8.5, dMax: -0.8,     // latest arrival offset (s) of the centre crossing the axis, relative to the rider's arrival (negative = before)
+  suv:       { L: 3.8, H: 2.0, D: 1.8, V: 4.0, X0: 8.5, dMax: -0.7,     // latest arrival offset (s) of the centre crossing the axis, relative to the rider's arrival (negative = before)
     shd: { hMax: 1.76, f0: 0.02, f1: 0.992, wf: [0.237, 0.774], wy: 0.39, wr: 0.38,
       prof: [[0.074, 0.44], [0.074, 1.76], [0.705, 1.76], [0.795, 1.14], [0.992, 1.14], [0.992, 0.44]], spare: [[0.005, 0.52], [0.005, 1.38], [0.074, 1.38], [0.074, 0.52]] } }
 };
