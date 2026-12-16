@@ -673,7 +673,7 @@ function drawCity() {
   const period = 6.0;
   const first = Math.floor((distance - 4) / period);
   const items = [];
-  const trees = []; // drawn after all buildings, see below
+  const walk = []; // sidewalk objects (trees, lamps): drawn after all buildings, see below
   for (let i = first; ; i++) {
     const z = i * period - distance;
     if (z > zFar) break;
@@ -685,23 +685,23 @@ function drawCity() {
       items.push({ z: b.z, kind: 'b', b, side });
       const k = Math.floor(hsh(id * 41) * 3);
       const px = side * (ROAD_HALF + SW_W * 0.55);
-      if (k === 0) items.push({ z: z + period * 0.5, kind: 'l', x: px });
+      if (k === 0) walk.push({ z: z + period * 0.5, kind: 'l', x: px });
       // trees stand in the middle of the sidewalk strip, between the kerb and the house facades
-      else if (k === 1) trees.push({ z: z + period * 0.5, x: side * (ROAD_HALF + SW_W * 0.5), seed: id });
+      else if (k === 1) walk.push({ z: z + period * 0.5, kind: 't', x: side * (ROAD_HALF + SW_W * 0.5), seed: id });
     }
   }
   xsCityItems(items, zFar); // intersection: frontage wall, parked cars / tram
   items.sort((a, c) => c.z - a.z);
   for (const it of items) {
     if (it.kind === 'b') drawBuilding(it.b, it.side);
-    else if (it.kind === 'l') drawLamp(it.x, it.z);
     else it.fn();
   }
-  // Trees are sidewalk objects in front of the facades. Buildings are sorted by their front (near) edge,
-  // so a building beside a tree used to be drawn after it and painted over it; its far end projects
-  // closer to the road centre, which is why nearer trees sank deeper into the houses. Drawing every
-  // tree after all buildings keeps them in front of the facades at any depth.
-  trees.sort((a, c) => c.z - a.z);
-  for (const t of trees) drawTree(t.x, t.z, t.seed);
+  // Trees and street lamps are sidewalk objects in front of the facades (lamp pole at kerb + 0.55 * SW_W,
+  // shop awnings reach only to facade - 0.45, the lamp arm points to the road). Buildings are sorted by
+  // their front (near) edge, but a lamp/tree sits mid-house, so the house beside it was drawn after it and
+  // painted over it. Drawing all of them after every building, far to near among themselves, keeps them
+  // in front of the facades at any depth (no extra draw calls).
+  walk.sort((a, c) => c.z - a.z);
+  for (const t of walk) { if (t.kind === 'l') drawLamp(t.x, t.z); else drawTree(t.x, t.z, t.seed); }
   xsAfterCity(); // traffic lights on the corners
 }
