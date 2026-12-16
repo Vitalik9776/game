@@ -163,7 +163,7 @@ function drawGroundImage(c, img, x0, x1, z0, z1, y, tilesX, tileLen, scrollZ, al
   let bot = Math.min(H, Math.ceil(projY(z0, y)));
   c.save();
   c.beginPath();
-  if (!pathWorld(c, [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)])) { c.restore(); c.setTransform(DPR, 0, 0, DPR, 0, 0); return; }
+  if (!pathWorld(c, [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)])) { c.restore(); return; }
   c.clip();
   c.globalAlpha = alpha == null ? 1 : alpha;
   c.fillStyle = pat;
@@ -178,8 +178,7 @@ function drawGroundImage(c, img, x0, x1, z0, z1, y, tilesX, tileLen, scrollZ, al
     pat.setTransform(new DOMMatrix([k, 0, 0, -kv, xl, sy + 0.5 + v * kv]));
     c.fillRect(xl - 1, sy, (xr - xl) + 2, 1.02);
   }
-  c.restore();
-  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  c.restore(); // restores the caller's transform (the menu lift / shake / sway translate of the main ctx must survive; never setTransform here)
 }
 
 // The textured ground is static apart from scrolling, and scrolling is periodic, so pre-render

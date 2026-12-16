@@ -99,6 +99,74 @@ function marchStop() {
   march.out = null; march.until = 0;
 }
 
+// ---------- V8 rev (announces the black SUV at an intersection; replaces the march, whose code above is kept and can be switched back) ----------
+// Cheap WebAudio synthesis, one scheduled voice of ~4.5 s: a custom PeriodicWave holds ONE engine cycle (two crank turns = 8 firing pulses with
+// the uneven crossplane spacing / bank strengths), so a single oscillator at rpm/120 Hz gives the lumpy V8 burble. It runs through an rpm-following
+// low-pass, is thickened by a triangle at the firing frequency (rpm/15, the throaty tone), driven through a tanh waveshaper, band-limited again and
+// mixed with a little filtered noise (intake / exhaust roar). rpm: idle ~800, three throttle blips to ~5200-6000 and back, short exhaust crackles
+// (noise burst + low pop) on the lift-offs. All in its own gain node; the music is ducked to 30 % meanwhile and v8Stop() cuts it on restart.
+const V8 = {
+  vol: 0.14, dur: 4.5, harm: 120, pw: 0.03,
+  cyl: [[0, 1], [0.135, 0.78], [0.243, 0.95], [0.381, 0.84], [0.49, 0.8], [0.612, 1], [0.735, 0.82], [0.87, 0.92]],   // [position in the 720° cycle, strength]
+  rpm: [[0, 800, 0.25], [0.55, 800, 0.25], [0.8, 5400, 1], [0.92, 5600, 1], [1.45, 950, 0.2], [1.9, 820, 0.25], [2.1, 5900, 1], [2.22, 6000, 1],
+        [2.8, 1000, 0.2], [3.1, 820, 0.25], [3.28, 5200, 0.95], [3.38, 5300, 0.95], [3.9, 900, 0.2], [4.2, 820, 0.2], [4.5, 800, 0]],   // [time s, rpm, throttle]
+  lpBase: 420, lpK: 0.55, lpQ: 1.2, subVol: 0.55, drive: 2.4, preGain: 2.2, postLP: 3200, noiseVol: 0.22, noiseBase: 600, noiseK: 0.18,
+  pops: [[1.02, 1], [1.1, 0.6], [1.19, 0.9], [1.3, 0.5], [1.38, 0.7], [2.34, 1], [2.42, 0.6], [2.5, 0.9], [2.63, 0.6], [2.75, 0.8], [3.5, 0.9], [3.6, 0.6], [3.72, 0.8]],
+  popVol: 0.5, popHP: 1300, popLen: 0.03, thumpVol: 0.35, thumpF0: 140, thumpF1: 60, thumpLen: 0.05
+};
+const v8 = { out: null, until: 0, wave: null, noise: null, curve: null };
+function v8Gain(thr) { return thr <= 0 ? 0.0001 : 0.25 + 0.75 * thr; }
+function v8Play() {
+  if (!save.sound || !audioCtx()) return;
+  try {
+    v8Stop();
+    const E = V8, t0 = actx.currentTime + 0.05;
+    const out = actx.createGain(); out.gain.value = E.vol; out.connect(actx.destination);
+    if (!v8.wave) {                                                  // one 720° cycle: gaussian pulses -> Fourier coefficients
+      const re = new Float32Array(E.harm + 1), im = new Float32Array(E.harm + 1);
+      for (let k = 1; k <= E.harm; k++) {
+        const sm = Math.exp(-0.5 * Math.pow(2 * Math.PI * k * E.pw, 2));
+        for (const [p, a] of E.cyl) { re[k] += a * sm * Math.cos(2 * Math.PI * k * p); im[k] += a * sm * Math.sin(2 * Math.PI * k * p); }
+      }
+      v8.wave = actx.createPeriodicWave(re, im);
+      v8.curve = new Float32Array(1025);
+      for (let i = 0; i < 1025; i++) v8.curve[i] = Math.tanh(E.drive * (i / 512 - 1)) / Math.tanh(E.drive);
+      const len = Math.floor(actx.sampleRate * 0.5), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      v8.noise = buf;
+    }
+    const auto = (param, fn) => { E.rpm.forEach((r, i) => { const v = fn(r); if (i === 0) param.setValueAtTime(v, t0 + r[0]); else param.exponentialRampToValueAtTime(v, t0 + r[0]); }); };
+    const osc = actx.createOscillator(); osc.setPeriodicWave(v8.wave); auto(osc.frequency, r => r[1] / 120);
+    const sub = actx.createOscillator(); sub.type = 'triangle'; auto(sub.frequency, r => r[1] / 15);
+    const subG = actx.createGain(); subG.gain.value = E.subVol;
+    const pre = actx.createBiquadFilter(); pre.type = 'lowpass'; pre.Q.value = E.lpQ; auto(pre.frequency, r => E.lpBase + E.lpK * (r[1] - 800));
+    const mix = actx.createGain(); mix.gain.value = E.preGain;
+    const sh = actx.createWaveShaper(); sh.curve = v8.curve;
+    const post = actx.createBiquadFilter(); post.type = 'lowpass'; post.frequency.value = E.postLP;
+    const env = actx.createGain(); env.gain.setValueAtTime(0.0001, t0); auto(env.gain, r => v8Gain(r[2]));
+    osc.connect(pre); pre.connect(mix); sub.connect(subG); subG.connect(mix); mix.connect(sh); sh.connect(post); post.connect(env); env.connect(out);
+    const ns = actx.createBufferSource(), nb = actx.createBiquadFilter(), ng = actx.createGain();   // roar
+    ns.buffer = v8.noise; ns.loop = true; nb.type = 'bandpass'; nb.Q.value = 0.8; auto(nb.frequency, r => E.noiseBase + E.noiseK * r[1]);
+    auto(ng.gain, r => Math.max(0.0001, E.noiseVol * r[2])); ns.connect(nb); nb.connect(ng); ng.connect(env);
+    for (const [t, s] of E.pops) {                                   // exhaust crackle on the lift-offs: noise burst + low pop
+      const src = actx.createBufferSource(), hp = actx.createBiquadFilter(), g = actx.createGain(), tt = t0 + t;
+      src.buffer = v8.noise; hp.type = 'highpass'; hp.frequency.value = E.popHP;
+      g.gain.setValueAtTime(E.popVol * s, tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + E.popLen);
+      src.connect(hp); hp.connect(g); g.connect(out); src.start(tt); src.stop(tt + E.popLen + 0.02);
+      const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(E.thumpF0, tt); o.frequency.exponentialRampToValueAtTime(E.thumpF1, tt + E.thumpLen);
+      og.gain.setValueAtTime(E.thumpVol * s, tt); og.gain.exponentialRampToValueAtTime(0.0001, tt + E.thumpLen);
+      o.connect(og); og.connect(out); o.start(tt); o.stop(tt + E.thumpLen + 0.02);
+    }
+    const te = t0 + E.dur + 0.05;
+    osc.start(t0); osc.stop(te); sub.start(t0); sub.stop(te); ns.start(t0); ns.stop(te);
+    v8.out = out; v8.until = t0 + E.dur;
+  } catch (e) {}
+}
+function v8Stop() {
+  if (v8.out && actx) { try { v8.out.gain.setTargetAtTime(0, actx.currentTime, 0.03); } catch (e) {} }
+  v8.out = null; v8.until = 0;
+}
+
 // ---------- Music ----------
 // A generated 8-bar loop (Am – F – C – G) played by a small step sequencer: bass, lead melody,
 // arpeggio and drums. In the menu it is a calm version without drums; during a run the full
@@ -164,7 +232,7 @@ function musicTick() {
   const t = actx.currentTime;
   const audible = save.music && state !== STATE.PAUSE && !document.hidden;
   const playing = state === STATE.PLAY && countdown <= 0;
-  music.out.gain.setTargetAtTime((audible ? (playing ? MUSIC_VOL : MUSIC_VOL * 0.7) : 0) * (actx.currentTime < march.until ? 0.3 : 1), t, 0.08); // ducked under the SUV march
+  music.out.gain.setTargetAtTime((audible ? (playing ? MUSIC_VOL : MUSIC_VOL * 0.7) : 0) * (actx.currentTime < Math.max(march.until, v8.until) ? 0.3 : 1), t, 0.08); // ducked under the SUV V8 rev (or the march)
   music.filt.frequency.setTargetAtTime(playing && drunkK > 0.5 ? 700 : 16000, t, 0.25);
   if (!audible) { music.next = t + 0.1; return; }
   if (music.next < t) music.next = t + 0.05;            // timers were throttled: resynchronise
