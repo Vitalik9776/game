@@ -101,31 +101,44 @@ function drawOil(o) {
 // and the head have soft gradients; the belly rises and falls as he snores, Zzz float up.
 // Baked sprites (bake.js): the figure is drawn by drunkFigure() into offscreen canvases once and then drawn with drawImage. The body is baked in 16
 // animation frames (breathing, bottle sway and snoring mouth share one 5.7 s cycle), the "Zzz" in 12 frames (2 s cycle), mirrored or not, at
-// scale buckets of 32 .. 512 device px per world unit. drawDrunkLive() is the original per-frame drawing (kept for comparison / fallback).
+// scale buckets of 32 .. 256 device px per world unit (the last bucket is stretched a little when he passes under the camera). Each part
+// has its own tight box (the body lies low, the Zzz is a small column above his head), so all frames fit in ~14 MB and are pre-baked in the menu
+// (bakeWarm in bake.js) instead of mid-game. drawDrunkLive() is the original per-frame drawing (kept for comparison / fallback).
 let drunkSpritesOn = true;
-const DRUNK_BOX = { x0: -0.95, y0: -0.92, w: 1.9, h: 1.0 };
-function drunkFrame(t, flip, parts, B) {
-  const kb = parts === 1 ? Math.round(((t * 1.1) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI) * 16) % 16
-                         : Math.round((((t * 0.5) % 1) + 1) % 1 * 12) % 12;
+const DRUNK_BOXES = {                                                // measured extents of each part (+ a margin), world units around the origin
+  1: { x0: -0.9, y0: -0.56, w: 1.8, h: 0.64 },                       // body: x -0.83 .. 0.82, y -0.50 .. 0.03
+  2: { x0: 0.42, y0: -0.9, w: 0.38, h: 0.66 },                       // Zzz: x 0.47 .. 0.75, y -0.85 .. -0.29 (mirrored when flipped)
+};
+const DRUNK_FRAMES = { 1: 16, 2: 12 }, DRUNK_B = [32, 64, 128, 256];
+function drunkBox(parts, flip) {
+  const b = DRUNK_BOXES[parts];
+  return flip && parts === 2 ? { x0: -b.x0 - b.w, y0: b.y0, w: b.w, h: b.h } : b;
+}
+function drunkBake(parts, flip, B, kb) {
   const key = 'drunk' + parts + (flip ? 'f' : 'n') + '|' + B + '|' + kb;
   let spr = bakeGet(key);
   if (!spr) {
     const tf = parts === 1 ? kb / 16 * 2 * Math.PI / 1.1 : kb / 6;     // the animation time of this frame
-    spr = bakeCanvas(key, DRUNK_BOX.w, DRUNK_BOX.h, B, DRUNK_BOX.x0, DRUNK_BOX.y0, () => drunkFigure(tf, flip, parts));
+    const bx = drunkBox(parts, flip);
+    spr = bakeCanvas(key, bx.w, bx.h, B, bx.x0, bx.y0, () => drunkFigure(tf, flip, parts));
   }
   return spr;
+}
+function drunkFrame(t, flip, parts, B) {
+  const kb = parts === 1 ? Math.round(((t * 1.1) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI) * 16) % 16
+                         : Math.round((((t * 0.5) % 1) + 1) % 1 * 12) % 12;
+  return drunkBake(parts, flip, B, kb);
 }
 function drawDrunk(o) {
   if (!drunkSpritesOn) return drawDrunkLive(o);
   if (o.z - 0.3 + K_CAM < NEAR) return;
   const u = scaleX * persp(o.z), cx = sx(o.x, o.z), gy = projY(o.z, 0);
   const t = time + (o.seed || 0), flip = !!o.flip;
-  let B = 32; while (B < u * DPR && B < 512) B *= 2;
+  let B = 32; while (B < u * DPR && B < 256) B *= 2;
   const body = drunkFrame(t, flip, 1, B), zzz = drunkFrame(t, flip, 2, B);
   if (!body || !zzz) return drawDrunkLive(o);
   softShadow(o.x, o.z, 0.75, 0.24, 0.5);
-  ctx.drawImage(body.cv, cx + DRUNK_BOX.x0 * u, gy + DRUNK_BOX.y0 * u, DRUNK_BOX.w * u, DRUNK_BOX.h * u);
-  ctx.drawImage(zzz.cv, cx + DRUNK_BOX.x0 * u, gy + DRUNK_BOX.y0 * u, DRUNK_BOX.w * u, DRUNK_BOX.h * u);
+  for (const s of [body, zzz]) ctx.drawImage(s.cv, cx + s.ox * u, gy + s.oy * u, s.w * u, s.h * u);
 }
 function drawDrunkLive(o) {
   if (o.z - 0.3 + K_CAM < NEAR) return;
@@ -251,7 +264,7 @@ function drawWomanDog(o) {
   ctx.fillStyle = '#c0392b'; ctx.fillRect(-0.14, -0.33, 0.03, 0.1);                                          // collar
   ctx.restore();
   // now and then a bark
-  if (o.z < 30 && (t % 2.2) < 0.55) text('Haf!', dx - 0.35 * u, gy - 0.62 * u, Math.max(9, 0.2 * u), '#fff');
+  if (o.z < 30 && (t % 2.2) < 0.55) text('Haf!', dx - 0.35 * u, gy - 0.62 * u, Math.round(Math.max(9, 0.2 * u)), '#fff'); // whole px: every new font size re-rasterizes the glyphs
 }
 
 function heartPath(cx, cy, size) {

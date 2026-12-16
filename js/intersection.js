@@ -243,12 +243,13 @@ function xsAfterCity() {
 // shorter than 5.8 - 0.36 = 5.44 always leaves an outer lane free (ambulance 4.2 long: lane +2 free while its centre is left of x = +0.62,
 // lane -2 once it is right of x = -0.62; SUV 3.8: +-1.02). The cross street has no lamps or trees in the rows next to it (world.js swLampSide / swTreeSide), so
 // that sidewalk lane is really rideable. Each shows up (sound + light cue right away, in the cross street ~3 s before the rider arrives);
-// the lead between entering the visible gap and the rider's arrival was checked numerically (margin >= ~0.6 s after reaction 0.3 s + 0.16 s per lane, rider at the far sidewalk lane, speed 9..26; see margin.js).
+// speeds and arrival offsets are those of PR #4: with slower vehicles (3.2 / 3.5) the hidden start X0 / V got longer than the planned lead, so the
+// wait below was clamped to 0 and the vehicle reached the road later than planned and blocked it longer (see xsAmbUpdate).
 const XS_VEH = {
-  ambulance: { L: 4.2, H: 1.75, D: 1.7, V: 3.2, X0: 8.5, dMax: 0.0,   // length (x), height, depth (z), speed (u/s), hidden start |x|,
+  ambulance: { L: 4.2, H: 1.75, D: 1.7, V: 4.0, X0: 8.5, dMax: 0.2,   // length (x), height, depth (z), speed (u/s), hidden start |x|,
     shd: { hMax: 1.5, f0: 0.01, f1: 0.995, wf: [0.226, 0.8], wy: 0.3, wr: 0.3,   // shadow profile (fraction of length from the rear, height in m)
       prof: [[0.008, 0.2], [0.008, 0.52], [0.0857, 1.5], [0.486, 1.5], [0.674, 0.87], [0.933, 0.76], [0.995, 0.57], [0.995, 0.2]] } },
-  suv:       { L: 3.8, H: 2.0, D: 1.8, V: 3.5, X0: 8.5, dMax: 0.0,     // latest arrival offset (s) after the centre crossed the axis
+  suv:       { L: 3.8, H: 2.0, D: 1.8, V: 4.4, X0: 8.5, dMax: 0.1,     // latest arrival offset (s) after the centre crossed the axis
     shd: { hMax: 1.76, f0: 0.02, f1: 0.992, wf: [0.237, 0.774], wy: 0.39, wr: 0.38,
       prof: [[0.074, 0.44], [0.074, 1.76], [0.705, 1.76], [0.795, 1.14], [0.992, 1.14], [0.992, 0.44]], spare: [[0.005, 0.52], [0.005, 1.38], [0.074, 1.38], [0.074, 0.52]] } }
 };

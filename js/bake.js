@@ -4,9 +4,38 @@
 // bakeCanvas() runs a normal drawing function with the global ctx redirected to a new canvas, so the baked picture is made by exactly the
 // same code as the live drawing. Sprites are cached by key (type / direction / scale bucket / animation frame); the whole cache is dropped
 // when the screen size or DPR changes and the oldest sprites are dropped when it exceeds BAKE_MAX_BYTES.
-const BAKE_MAX_BYTES = 32 * 1024 * 1024;
+const BAKE_MAX_BYTES = 48 * 1024 * 1024;   // drunk frames (~14 MB, pre-baked) + road car sprites without evicting each other
 const bakeCache = new Map();
 let bakeBytes = 0, bakeEnv = '';
+
+// Pre-warm: everything that would otherwise be baked the first time it appears mid-game (a 5-25 ms hitch on a phone) is baked here
+// in small slices while the menu is shown (and during the countdown): the crossing ambulance / SUV sprites with their shadows and light
+// cones, all drunk frames, and the glyph of the car warning "!". The queue is rebuilt when the screen size / DPR changes (bakeGet drops the
+// cache then). Every job is idempotent: a sprite that is already cached costs nothing.
+let bakeWarmEnv = '', bakeWarmJobs = [];
+function bakeWarmList() {
+  const J = [];
+  J.push(() => xsSuvSprite(1e9), () => xsAmbSprite(1e9));
+  for (const t of ['suv', 'ambulance']) for (const d of [1, -1]) J.push(() => xsVehShadowSprite(t, d));
+  J.push(() => xsSuvBeamSprite(1), () => xsSuvBeamSprite(-1));
+  // rasterize the glyphs of in-game texts once: the first strokeText / fillText of a font size costs up to ~10 ms on a phone
+  const glyphs = (list) => () => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 8;
+    const m = ctx; ctx = cv.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    try { for (const g of list) text(g[0], 2, 2, g[1], '#fff'); } finally { ctx = m; }
+  };
+  J.push(glyphs([['!', 40 * ui()], ['Opilost! Olej! Klouže to! Helma tě zachránila! +0123456789 %', 26 * ui()]]));
+  for (let s = 9; s <= 40; s += 4) J.push(glyphs([s, s + 1, s + 2, s + 3].map(z => ['Haf!', z])));   // the dog's bark, whole px sizes
+  for (const B of DRUNK_B) for (const flip of [false, true]) for (const parts of [1, 2])
+    for (let k = 0; k < DRUNK_FRAMES[parts]; k++) J.push(() => drunkBake(parts, flip, B, k));
+  return J;
+}
+function bakeWarm(budgetMs) {
+  const env = W + 'x' + H + '@' + DPR;
+  if (env !== bakeWarmEnv) { bakeWarmEnv = env; bakeWarmJobs = bakeWarmList(); bakeGet(''); }
+  const t0 = performance.now();
+  while (bakeWarmJobs.length && performance.now() - t0 < budgetMs) bakeWarmJobs.shift()();
+}
 
 function bakeGet(key) {
   const env = W + 'x' + H + '@' + DPR;

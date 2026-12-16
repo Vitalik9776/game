@@ -11,6 +11,7 @@ function frame(now) {
   for (let i = 0; i < steps; i++) update(dt / steps);
   menuK += ((state === STATE.START ? 1 : 0) - menuK) * Math.min(1, dt * 7);
   render();
+  bakeWarm(state !== STATE.PLAY || countdown > 0 ? 5 : 0.5); // pre-bake sprites in the menu (mid-game at most one small job per frame) - bake.js
   requestAnimationFrame(frame);
 }
 reset();

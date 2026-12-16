@@ -251,7 +251,9 @@ function musicTick() {
     music.step = (music.step + 1) % 128;
   }
 }
-// first tap / key press unlocks audio and starts the music
+// first tap / key press unlocks audio and starts the music. Browsers allow sound only after a user gesture, and on a touch screen the
+// gesture counts only when the finger lifts (pointerup / touchend / click), not on pointerdown: a context made or resumed on pointerdown
+// alone stays suspended, so the music used to start only on the second touch. All of these events call it (cheap: audioCtx() only
+// resumes a suspended context), which also brings the sound back after the phone suspended the audio.
 function unlockAudio() { if (audioCtx()) musicInit(); }
-document.addEventListener('pointerdown', unlockAudio);
-document.addEventListener('keydown', unlockAudio);
+for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, unlockAudio);
