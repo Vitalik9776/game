@@ -210,6 +210,7 @@ function buildGroundCache() {
 
 function drawGround() {
   const zFar = HZ_FAR, zDash = HZ_TEX_FAR;
+  xsFrame();
   // sky/ground backdrop
   ctx.fillStyle = '#8d8a84'; ctx.fillRect(0, Math.min(VIS_HORIZON, H), W, H);
 
@@ -264,52 +265,56 @@ function drawGround() {
     const o = distance % (dl + gap);
     for (let z = -o - dl - gap; z < zDash; z += dl + gap) {
       const z0 = Math.max(z, -2.9), z1 = Math.min(z + dl, zDash);
-      if (z1 <= z0) continue;
+      if (z1 <= z0 || xsDashBlocked(z0, z1)) continue;
       const hw = 0.045;
       quad([P(lx - hw, 0.003, z0), P(lx + hw, 0.003, z0), P(lx + hw, 0.003, z1), P(lx - hw, 0.003, z1)], 'rgba(225,222,210,0.78)');
       // worn edges
       quad([P(lx - hw, 0.0035, z0), P(lx - hw + 0.012, 0.0035, z0), P(lx - hw + 0.012, 0.0035, z1), P(lx - hw, 0.0035, z1)], 'rgba(120,118,112,0.25)');
     }
   }
+  xsGround(); // intersections: cross street carriageway, sidewalks, markings
 }
 
 function drawCurbs() {
   const zFar = HZ_FAR;
   // concrete curb: vertical face (slightly shaded) + top surface + outer edge, with segment joints
-  for (const s of [-1, 1]) {
-    const x = s * ROAD_HALF;
-    const xo = s * (ROAD_HALF + 0.14);
-    // vertical face towards road
-    const gf = ctx.createLinearGradient(0, projY(0, 0.14), 0, projY(0, 0));
-    gf.addColorStop(0, '#b9b6ae'); gf.addColorStop(1, '#7d7a74');
-    quad([P(x, 0, -2.9), P(x, 0.14, -2.9), P(x, 0.14, zFar), P(x, 0, zFar)], gf);
-    // top surface
-    quad([P(x, 0.14, -2.9), P(xo, 0.14, -2.9), P(xo, 0.14, zFar), P(x, 0.14, zFar)], '#cfccc4');
-    // small step from curb top down to sidewalk (sidewalk at 0.12)
-    quad([P(xo, 0.12, -2.9), P(xo, 0.14, -2.9), P(xo, 0.14, zFar), P(xo, 0.12, zFar)], '#9d9a93');
-    // ambient occlusion at the gutter
-    const xg = s * (ROAD_HALF - 0.12);
-    quad([P(xg, 0.002, -2.9), P(x, 0.002, -2.9), P(x, 0.002, zFar), P(xg, 0.002, zFar)], 'rgba(0,0,0,0.18)');
+  for (const [za, zb] of xsMainSegs(-2.9, zFar)) {
+    for (const s of [-1, 1]) {
+      const x = s * ROAD_HALF;
+      const xo = s * (ROAD_HALF + 0.14);
+      // vertical face towards road
+      const gf = ctx.createLinearGradient(0, projY(0, 0.14), 0, projY(0, 0));
+      gf.addColorStop(0, '#b9b6ae'); gf.addColorStop(1, '#7d7a74');
+      quad([P(x, 0, za), P(x, 0.14, za), P(x, 0.14, zb), P(x, 0, zb)], gf);
+      // top surface
+      quad([P(x, 0.14, za), P(xo, 0.14, za), P(xo, 0.14, zb), P(x, 0.14, zb)], '#cfccc4');
+      // small step from curb top down to sidewalk (sidewalk at 0.12)
+      quad([P(xo, 0.12, za), P(xo, 0.14, za), P(xo, 0.14, zb), P(xo, 0.12, zb)], '#9d9a93');
+      // ambient occlusion at the gutter
+      const xg = s * (ROAD_HALF - 0.12);
+      quad([P(xg, 0.002, za), P(x, 0.002, za), P(x, 0.002, zb), P(xg, 0.002, zb)], 'rgba(0,0,0,0.18)');
+    }
   }
   // curb segment joints
   const seg = 2.0;
   const off = distance % seg;
   for (let z = -off - seg; z < HZ_TEX_FAR; z += seg) {
-    if (z < -2.9) continue;
+    if (z < -2.9 || xsInKerbGap(z)) continue;
     for (const s of [-1, 1]) {
       const x = s * ROAD_HALF, xo = s * (ROAD_HALF + 0.14);
       quad([P(x, 0, z), P(x, 0.14, z), P(x, 0.14, z + 0.04), P(x, 0, z + 0.04)], 'rgba(60,58,54,0.55)');
       quad([P(x, 0.141, z), P(xo, 0.141, z), P(xo, 0.141, z + 0.04), P(x, 0.141, z + 0.04)], 'rgba(60,58,54,0.45)');
     }
   }
-  // building shadow on sidewalk (soft, along building base)
-  for (const s of [-1, 1]) {
+  // building shadow on sidewalk (soft, along building base); none where a cross street interrupts the houses
+  for (const [za, zb] of xsBuildSegs(-2.9, zFar)) for (const s of [-1, 1]) {
     const xb = s * (ROAD_HALF + SW_W), xs = s * (ROAD_HALF + SW_W * 0.25);
     const x1 = sx(xb, 0), x2 = sx(xs, 0);
     const g = ctx.createLinearGradient(x1, 0, x2, 0);
     g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    quad([P(xb, 0.123, -2.9), P(xs, 0.123, -2.9), P(xs, 0.123, zFar), P(xb, 0.123, zFar)], g);
+    quad([P(xb, 0.123, za), P(xs, 0.123, za), P(xs, 0.123, zb), P(xb, 0.123, zb)], g);
   }
+  xsKerbs(); // rounded corners and cross street kerbs
 }
 
 // ---------- city buildings beside the sidewalks ----------
@@ -344,6 +349,7 @@ function drawBuilding(b, side) {
   // front face (toward camera)
   if (z0 + K_CAM > NEAR) {
     quad([P(xf, 0, z0), P(xb, 0, z0), P(xb, h, z0), P(xf, h, z0)], shade(b.col, 0.78));
+    if (b.corner) xsCornerFace(b, side); // side facade of the first house after a cross street
   }
   // plinth / ground floor base
   quad([P(xin, 0, z0), P(xin, 0.28, z0), P(xin, 0.28, z1), P(xin, 0, z1)], shade(b.col, 0.55));
@@ -646,18 +652,19 @@ function drawTree(x, z, seed) {
 }
 
 // one house of the street; the same id always gives the same house (also used by the far LOD in horizon.js)
-function cityBuilding(id, z) {
+function cityBuilding(id, z, corner) {
   const len = 6.0 - 0.15 - hsh(id * 3) * 0.9;
   const h = 4.5 + hsh(id * 5) * 7.5; // some roofs stay below the camera, taller houses rise above the horizon
   return {
     id, z: z + hsh(id * 7) * 0.3, len, h,
-    depth: 3 + hsh(id * 11) * 2,
+    depth: corner ? 5 : 3 + hsh(id * 11) * 2, // houses at a cross street are full depth so their side face reaches the frontage wall
     col: BLD_COLORS[Math.floor(hsh(id * 17) * BLD_COLORS.length)],
     roof: ROOF_COLORS[Math.floor(hsh(id * 19) * ROOF_COLORS.length)],
     pitched: hsh(id * 23) > 0.55 && h < 7.5,
     roofH: 0.8 + hsh(id * 29) * 0.6,
     shop: hsh(id * 31) > 0.6,
-    door: ['#5a3420', '#2f4f6f', '#7a2e2e', '#3b5d3a'][Math.floor(hsh(id * 37) * 4)]
+    door: ['#5a3420', '#2f4f6f', '#7a2e2e', '#3b5d3a'][Math.floor(hsh(id * 37) * 4)],
+    corner: !!corner
   };
 }
 
@@ -671,9 +678,10 @@ function drawCity() {
   for (let i = first; ; i++) {
     const z = i * period - distance;
     if (z > zFar) break;
+    if (xsGapRow(i)) continue; // cross street: no houses, trees or lamps here
     for (const side of [-1, 1]) {
       const id = i * 2 + (side > 0 ? 1 : 0) + 1000;
-      const b = cityBuilding(id, z);
+      const b = cityBuilding(id, z, xsGapRow(i - 1));
       if (b.z + b.len < -3) continue;
       items.push({ z: b.z, kind: 'b', b, side });
       const k = Math.floor(hsh(id * 41) * 3);
@@ -683,10 +691,12 @@ function drawCity() {
       else if (k === 1) trees.push({ z: z + period * 0.5, x: side * (ROAD_HALF + SW_W * 0.5), seed: id });
     }
   }
+  xsCityItems(items, zFar); // intersection: frontage wall, parked cars / tram
   items.sort((a, c) => c.z - a.z);
   for (const it of items) {
     if (it.kind === 'b') drawBuilding(it.b, it.side);
     else if (it.kind === 'l') drawLamp(it.x, it.z);
+    else it.fn();
   }
   // Trees are sidewalk objects in front of the facades. Buildings are sorted by their front (near) edge,
   // so a building beside a tree used to be drawn after it and painted over it; its far end projects
@@ -694,4 +704,5 @@ function drawCity() {
   // tree after all buildings keeps them in front of the facades at any depth.
   trees.sort((a, c) => c.z - a.z);
   for (const t of trees) drawTree(t.x, t.z, t.seed);
+  xsAfterCity(); // traffic lights on the corners
 }

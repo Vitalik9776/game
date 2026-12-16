@@ -72,11 +72,14 @@ function hzFarCity() {
   for (let i = iFar; i >= iNear; i--) {
     const z = i * period - distance;
     const k = Math.min(1, Math.max(0, (z - 40) / 260)) * 0;
+    if (xsGapRow(i)) continue;
     for (const side of [-1, 1]) {
       const id = i * 2 + (side > 0 ? 1 : 0) + 1000;
-      hzDrawFarBuilding(cityBuilding(id, z), side, k);
+      hzDrawFarBuilding(cityBuilding(id, z, xsGapRow(i - 1)), side, k);
       if (Math.floor(hsh(id * 41) * 3) === 1) trees.push({ x: side * (ROAD_HALF + SW_W * 0.5), z: z + period * 0.5, k });
     }
+    // first row after a cross street: its frontage wall goes right behind the nearer rows
+    if (xsGapRow(i - 1)) xsDrawFrontage(xsMake(Math.floor((i - 1) / XS_BLOCK_ROWS)), false);
   }
   for (const t of trees) hzDrawFarTree(t.x, t.z, t.k);
 }

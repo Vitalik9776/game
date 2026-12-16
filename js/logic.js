@@ -5,7 +5,9 @@ const TYPES = {
   barrier: { low: true, h: 0.55, w: 1.05, d: 0.25 },
   woman:   { low: false, h: 1.7, w: 0.62, d: 0.4 },
   bottle:  { low: false, h: 1.45, w: 0.56, d: 0.45 },
-  bin:     { low: false, h: 1.25, w: 0.7, d: 0.6 }
+  bin:     { low: false, h: 1.25, w: 0.7, d: 0.6 },
+  ambulance: { low: false, h: 1.75, w: 4.2, d: 1.7 }, // crosses the intersection sideways (see intersection.js); never in a random row
+  suv:       { low: false, h: 2.0, w: 3.8, d: 1.8 }  // black boxy SUV, alternates with the ambulance
 };
 const TALL = ['woman', 'bottle', 'bin'];
 // 5 lanes: track which lanes were passable (empty or jumpable barrier) in the previous row,
@@ -18,6 +20,7 @@ const LANE_CHANGE_T = 0.16;
 
 function spawnRow() {
   const z = DRAW_DIST;
+  if (xsRowBlocked(distance + z)) return; // no rows around an intersection: the ambulance (or nothing) is the only thing there
   // difficulty grows with distance
   const diff = Math.min(1, distance / 1500);
   const r = Math.random();
@@ -158,6 +161,7 @@ function update(dt) {
   }
 
   for (const o of obstacles) o.z -= dz;
+  xsAmbUpdate(dt); // ambulance on the cross street: spawn / move
   for (const c of likes) { c.z -= dz; c.t += dt * 6; }
   for (const e of energies) { e.z -= dz; e.t += dt * 4; }
   for (const ft of floats) { ft.life -= dt; ft.y += dt * 0.9; }
@@ -192,7 +196,7 @@ function update(dt) {
       for (let i = 0; i < 14; i++) particles.push({ x: o.x, y: 0.7, z: o.z, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: 0, life: 0.6, col: i % 2 ? '#9fe8ff' : '#ffffff' });
       continue;
     }
-    gameOver(o.type === 'woman' ? 'Skončil jsi ve vztahu!' : 'Náraz!');
+    gameOver(o.type === 'woman' ? 'Skončil jsi ve vztahu!' : (o.type === 'ambulance' ? 'Nemáš reflexy závodníka!' : (o.type === 'suv' ? 'Potkal jsi hranatou legendu!' : 'Náraz!')));
     break;
   }
   for (const c of likes) {

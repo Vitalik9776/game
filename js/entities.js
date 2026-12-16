@@ -28,6 +28,8 @@ function drawObstacle(o) {
     const v = (o.variant || 0) % 4;
     softShadow(o.x, o.z + 0.05, 0.42, 0.16, 0.5);
     drawSpriteAt(SPRITES[BOTTLE_SPRITES[v]], o.x, o.z, BOTTLE_ASPECT_H[v]);
+  } else if (o.type === 'ambulance' || o.type === 'suv') {
+    xsDrawVehicle(o);
   } else if (o.type === 'bin') {
     softShadow(o.x, o.z + 0.1, 0.62, 0.22, 0.5);
     drawSpriteAt(SPRITES.bin, o.x, o.z, 1.35);
