@@ -31,6 +31,7 @@ function reset() {
   player.lane = 0; player.x = 0; player.targetX = 0; player.moveT = 1;
   player.jumpY = 0; player.vy = 0; player.onGround = true; player.lean = 0;
   obstacles = []; likes = []; particles = []; energies = []; floats = [];
+  xsAmbReset();
   distance = 0; likeCount = 0; score = 0;
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
