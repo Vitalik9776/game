@@ -255,7 +255,7 @@ const XS_AMB = XS_VEH.ambulance;
 function xsHasAmb(m) { return m > 0 && hsh(m * 7 + 10) < 0.5; }   // a vehicle at about every second intersection (never the first one)
 function xsVehicle(m) { return hsh(m * 29 + 9) < 0.5 ? 'suv' : 'ambulance'; } // which one: seeded 50/50 (S A S A A S A S S A ...)
 let xsAmbDone = new Set(), xsAmbSirenT = 0, xsAmbSpr = null, xsSuvSpr = null;
-function xsAmbReset() { xsAmbDone = new Set(); xsAmbSirenT = 0; marchStop(); }
+function xsAmbReset() { xsAmbDone = new Set(); xsAmbSirenT = 0; marchStop(); v8Stop(); }
 function xsAmbCreate(q, dir, wait, type) {
   type = type || 'ambulance';
   const off = q.v === 'A' ? 2.3 : 5.6;                        // lane centre, right-hand traffic: +x runs on the near half
@@ -279,7 +279,7 @@ function xsAmbUpdate(dt) {
     const ta = (q.mid + (dir > 0 ? -1 : 1) * (q.v === 'A' ? 2.3 : 5.6)) / Math.max(speed, 1);
     const wait = Math.max(0, ta + (hsh(m * 37 + 9) * (C.dMax + 0.9) - 0.9) - C.X0 / C.V);
     xsAmbCreate(q, dir, wait, type);
-    if (type === 'suv') marchPlay();                            // short march announces the SUV (plays ~4 s, then stops)
+    if (type === 'suv') v8Play();                                // V8 rev announces the SUV (plays ~4.5 s, then stops); marchPlay() is the old march
   }
   let siren = false;
   for (const o of obstacles) {

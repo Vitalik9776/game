@@ -10,6 +10,14 @@ const TYPES = {
   suv:       { low: false, h: 2.0, w: 3.8, d: 1.8 }  // black boxy SUV, alternates with the ambulance
 };
 const TALL = ['woman', 'bottle', 'bin'];
+// Game-over text per obstacle type. A bin always says "Vyneste odpadky!" (even if it were jumpable), any other jumpable (low) obstacle
+// says "Hop!". The bottle is a pick-up, not a crash.
+const CRASH_MSG = { woman: 'Konec volným jízdám!', ambulance: 'Nemáš reflexy závodníka!', suv: 'Potkal jsi hranatou legendu!' };
+function crashReason(o) {
+  if (o.type === 'bin') return 'Vyneste odpadky!';
+  if (CRASH_MSG[o.type]) return CRASH_MSG[o.type];
+  return TYPES[o.type] && TYPES[o.type].low ? 'Hop!' : 'Náraz!';
+}
 // 5 lanes: track which lanes were passable (empty or jumpable barrier) in the previous row,
 // and make sure the next row has a passable lane reachable from one of them without long
 // multi-lane moves. A lane change takes 0.16 s; rows are at least 13 units apart.
@@ -186,8 +194,9 @@ function update(dt) {
       continue;
     }
     if (t.low && player.jumpY > t.h + 0.05) continue;
-    if (invulnT > 0) continue;
-    if (save.shields > 0) {
+    const girl = o.type === 'woman';                       // the helmet (and its grace period) never protects against a girl
+    if (invulnT > 0 && !girl) continue;
+    if (save.shields > 0 && !girl) {
       // helmet: survive one crash, knock the obstacle away
       save.shields--; persist();
       o.got = true; invulnT = 1.5; shake = 0;
@@ -196,7 +205,7 @@ function update(dt) {
       for (let i = 0; i < 14; i++) particles.push({ x: o.x, y: 0.7, z: o.z, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: 0, life: 0.6, col: i % 2 ? '#9fe8ff' : '#ffffff' });
       continue;
     }
-    gameOver(o.type === 'woman' ? 'Skončil jsi ve vztahu!' : (o.type === 'ambulance' ? 'Nemáš reflexy závodníka!' : (o.type === 'suv' ? 'Potkal jsi hranatou legendu!' : 'Náraz!')));
+    gameOver(crashReason(o));
     break;
   }
   for (const c of likes) {
