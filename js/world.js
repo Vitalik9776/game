@@ -192,7 +192,7 @@ function buildGroundCache() {
   if (key === groundCacheKey && groundCache.length) return;
   groundCacheKey = key;
   groundCache = [];
-  const zFar = DRAW_DIST + 10;
+  const zFar = HZ_TEX_FAR; // textured range; hzGroundFar() paints the rest
   const swOuter = ROAD_HALF + SW_W;
   for (let i = 0; i < PHASES; i++) {
     const cv = makeCanvas(Math.round((W + 2 * GM) * DPR), Math.round(H * DPR));
@@ -203,12 +203,13 @@ function buildGroundCache() {
     drawGroundImage(c, paveTex, -swOuter, -ROAD_HALF, -3, zFar, 0.12, 1, 1.5, ph, 1);
     drawGroundImage(c, paveTex, ROAD_HALF, swOuter, -3, zFar, 0.12, 1, 1.5, ph, 1);
     drawGroundImage(c, asphaltTex, -ROAD_HALF, ROAD_HALF, -3, zFar, 0, 3, 2.5, ph, 1);
+    hzGroundFar(c, zFar);
     groundCache.push(cv);
   }
 }
 
 function drawGround() {
-  const zFar = DRAW_DIST + 10;
+  const zFar = HZ_FAR, zDash = HZ_TEX_FAR;
   // sky/ground backdrop
   ctx.fillStyle = '#8d8a84'; ctx.fillRect(0, Math.min(VIS_HORIZON, H), W, H);
 
@@ -261,8 +262,8 @@ function drawGround() {
   for (const lx of [-1.5 * LANE_W, -LANE_W / 2, LANE_W / 2, 1.5 * LANE_W]) {
     const dl = 1.6, gap = 1.6;
     const o = distance % (dl + gap);
-    for (let z = -o - dl - gap; z < zFar; z += dl + gap) {
-      const z0 = Math.max(z, -2.9), z1 = Math.min(z + dl, zFar);
+    for (let z = -o - dl - gap; z < zDash; z += dl + gap) {
+      const z0 = Math.max(z, -2.9), z1 = Math.min(z + dl, zDash);
       if (z1 <= z0) continue;
       const hw = 0.045;
       quad([P(lx - hw, 0.003, z0), P(lx + hw, 0.003, z0), P(lx + hw, 0.003, z1), P(lx - hw, 0.003, z1)], 'rgba(225,222,210,0.78)');
@@ -273,7 +274,7 @@ function drawGround() {
 }
 
 function drawCurbs() {
-  const zFar = DRAW_DIST + 10;
+  const zFar = HZ_FAR;
   // concrete curb: vertical face (slightly shaded) + top surface + outer edge, with segment joints
   for (const s of [-1, 1]) {
     const x = s * ROAD_HALF;
@@ -293,7 +294,7 @@ function drawCurbs() {
   // curb segment joints
   const seg = 2.0;
   const off = distance % seg;
-  for (let z = -off - seg; z < zFar; z += seg) {
+  for (let z = -off - seg; z < HZ_TEX_FAR; z += seg) {
     if (z < -2.9) continue;
     for (const s of [-1, 1]) {
       const x = s * ROAD_HALF, xo = s * (ROAD_HALF + 0.14);
@@ -492,76 +493,205 @@ function drawLamp(x, z) {
   ctx.beginPath(); ctx.ellipse(hx, hy + 0.01 * f * p, 0.12 * u, 0.035 * f * p, 0, 0, Math.PI); ctx.fill();
 }
 
+// ---------- Pre-rendered street trees (3 species) ----------
+// Sprites are generated once into offscreen canvases; each tree is then a single drawImage.
+// Sprite units: logical canvas TREE_W x TREE_H px, trunk base at (TREE_BX, TREE_BY).
+// TREE_PXW logical px correspond to 1 world unit.
+const TREE_W = 240, TREE_H = 420, TREE_BX = 120, TREE_BY = 392, TREE_PXW = 116;
+const TREE_SS = 2; // supersampling of the stored sprite
+let TREE_SPRITES = null;
+
+function treeRng(seed) {
+  let s = (seed * 2654435761) >>> 0;
+  return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function treeRGB(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+function treeMix(a, b, t) { return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; }
+
+// irregular closed outline (leafy edge) around an ellipse
+function treeBlobPath(c, cx, cy, rx, ry, rnd, irr) {
+  const n = 40, ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
+  c.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = i / n * Math.PI * 2;
+    const k = 1 + irr * (0.55 * Math.sin(3 * a + ph[0]) + 0.3 * Math.sin(5 * a + ph[1]) + 0.18 * Math.sin(9 * a + ph[2]));
+    const x = cx + Math.cos(a) * rx * k, y = cy + Math.sin(a) * ry * k;
+    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+  }
+  c.closePath();
+}
+
+// one leafy lobe: dark mass, mid tone, leaf dabs lit from upper left
+function treeLobe(c, cx, cy, rx, ry, pal, rnd, dabs) {
+  treeBlobPath(c, cx, cy + ry * 0.06, rx, ry, rnd, 0.10);
+  c.fillStyle = treeRGB(pal.dark, 1); c.fill();
+  treeBlobPath(c, cx - rx * 0.04, cy - ry * 0.06, rx * 0.93, ry * 0.92, rnd, 0.10);
+  c.fillStyle = treeRGB(pal.mid, 1); c.fill();
+  for (let i = 0; i < dabs; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.9;
+    const x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d;
+    const lit = -Math.cos(a) * d * 0.45 - Math.sin(a) * d * 0.6 + (rnd() - 0.5) * 0.5;
+    let col;
+    if (lit > 0.28) col = pal.light;
+    else if (lit > 0.02) col = treeMix(pal.mid, pal.light, 0.45);
+    else if (lit > -0.3) col = pal.mid;
+    else col = treeMix(pal.mid, pal.dark, 0.7);
+    const r = rx * (0.09 + rnd() * 0.11);
+    treeBlobPath(c, x, y, r, r * (0.7 + rnd() * 0.3), rnd, 0.3);
+    c.fillStyle = treeRGB(col, 0.9); c.fill();
+  }
+}
+
+function treeTrunk(c, topY, baseW, topW, lean, cols, branches) {
+  const bx = TREE_BX, by = TREE_BY, h = by - topY, steps = 20;
+  const L = [], R = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, y = by - h * t;
+    let w = baseW + (topW - baseW) * t;
+    if (t < 0.12) w += baseW * 0.45 * (1 - t / 0.12); // root flare
+    const cx = bx + lean * t * t * 14;
+    L.push([cx - w / 2, y]); R.push([cx + w / 2, y]);
+  }
+  for (const br of branches) { // branches first, partly hidden by the crown
+    c.strokeStyle = treeRGB(cols[1], 1); c.lineWidth = br[4]; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(br[0], br[1]); c.quadraticCurveTo((br[0] + br[2]) / 2, br[1] - 4, br[2], br[3]); c.stroke();
+  }
+  c.beginPath();
+  L.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
+  for (let i = R.length - 1; i >= 0; i--) c.lineTo(R[i][0], R[i][1]);
+  c.closePath();
+  const g = c.createLinearGradient(bx - baseW * 0.7, 0, bx + baseW * 0.7, 0);
+  g.addColorStop(0, treeRGB(cols[0], 1)); g.addColorStop(0.32, treeRGB(cols[2], 1));
+  g.addColorStop(0.55, treeRGB(cols[1], 1)); g.addColorStop(1, treeRGB(cols[0], 1));
+  c.fillStyle = g; c.fill();
+  // bark: short vertical cracks
+  c.lineWidth = 1.1;
+  for (let k = 0; k < 9; k++) {
+    const t0 = 0.04 + (k % 5) * 0.17 + (k > 4 ? 0.08 : 0), y0 = by - h * t0, y1 = y0 - h * (0.07 + (k % 3) * 0.03);
+    const cx = bx + lean * t0 * t0 * 14 + ((k * 37) % 11 - 5) * baseW * 0.09;
+    c.strokeStyle = treeRGB(k % 3 === 0 ? cols[2] : cols[0], 0.55);
+    c.beginPath(); c.moveTo(cx, y0); c.lineTo(cx + 0.8, y1); c.stroke();
+  }
+}
+
+function makeTreeSprite(variant) {
+  const cv = document.createElement('canvas');
+  cv.width = TREE_W * TREE_SS; cv.height = TREE_H * TREE_SS;
+  const c = cv.getContext('2d');
+  c.scale(TREE_SS, TREE_SS);
+  const rnd = treeRng(17 + variant * 101);
+  const bx = TREE_BX, by = TREE_BY;
+  // soft ground shadow, cast toward lower right
+  c.save();
+  c.translate(bx + 14, by + 4); c.scale(1, 0.24);
+  const sg = c.createRadialGradient(0, 0, 0, 0, 0, 92);
+  sg.addColorStop(0, 'rgba(10,14,8,0.42)'); sg.addColorStop(0.6, 'rgba(10,14,8,0.22)'); sg.addColorStop(1, 'rgba(10,14,8,0)');
+  c.fillStyle = sg; c.beginPath(); c.arc(0, 0, 92, 0, Math.PI * 2); c.fill();
+  c.restore();
+  // tree pit
+  c.fillStyle = '#5b5147';
+  c.beginPath(); c.ellipse(bx, by, 30, 7, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(150,146,138,0.9)'; c.lineWidth = 2.2;
+  c.beginPath(); c.ellipse(bx, by, 31, 7.6, 0, 0, Math.PI * 2); c.stroke();
+
+  if (variant === 1) { // poplar: tall narrow column, pale bark
+    treeTrunk(c, 290, 15, 9, 0, [[62, 52, 40], [108, 94, 74], [150, 134, 108]], [[bx, 300, bx - 14, 250, 4], [bx, 300, bx + 14, 246, 4]]);
+    const pal = { dark: [28, 62, 30], mid: [58, 108, 48], light: [116, 164, 76] };
+    // column built from stacked lobes, narrower at top and bottom
+    const ys = [262, 232, 200, 168, 136, 104, 74, 48];
+    for (let i = 0; i < ys.length; i++) {
+      const t = i / (ys.length - 1);
+      const w = 50 * (0.55 + 0.45 * Math.sin(Math.PI * (0.18 + 0.74 * t)));
+      treeLobe(c, bx + (rnd() - 0.5) * 8, ys[i], w, 34, pal, rnd, 26);
+    }
+  } else if (variant === 0) { // linden: dense rounded crown
+    treeTrunk(c, 262, 20, 12, (rnd() - 0.5) * 0.6, [[48, 34, 24], [92, 66, 44], [132, 102, 70]], [[bx, 272, bx - 34, 222, 6], [bx, 268, bx + 36, 218, 6], [bx, 264, bx + 2, 210, 5]]);
+    const pal = { dark: [30, 64, 30], mid: [66, 116, 50], light: [132, 178, 80] };
+    const lobes = [[-40, 196, 36, 36], [42, 192, 36, 36], [-26, 128, 40, 40], [30, 124, 40, 40], [0, 214, 40, 34], [-44, 160, 33, 34], [46, 158, 33, 34], [0, 96, 42, 38], [0, 160, 48, 46]];
+    for (const [ox, y, rx, ry] of lobes) treeLobe(c, bx + ox, y, rx, ry, pal, rnd, 34);
+  } else { // plane / maple: broad, irregular crown, lighter yellow-green, mottled bark
+    treeTrunk(c, 268, 22, 13, (rnd() - 0.5) * 0.8, [[70, 60, 46], [116, 104, 82], [160, 148, 120]], [[bx, 276, bx - 48, 226, 7], [bx, 272, bx + 50, 220, 7], [bx, 266, bx + 6, 214, 6]]);
+    const pal = { dark: [44, 76, 30], mid: [90, 132, 50], light: [164, 192, 86] };
+    const lobes = [[-40, 190, 34, 32], [41, 186, 34, 32], [-19, 130, 40, 36], [24, 134, 40, 36], [0, 204, 40, 30], [-43, 158, 28, 30], [45, 156, 28, 30], [3, 102, 38, 34], [0, 164, 44, 40]];
+    for (const [ox, y, rx, ry] of lobes) treeLobe(c, bx + ox, y, rx, ry, pal, rnd, 34);
+  }
+  return cv;
+}
+
+function ensureTreeSprites() {
+  if (TREE_SPRITES) return;
+  TREE_SPRITES = [makeTreeSprite(0), makeTreeSprite(1), makeTreeSprite(2)];
+}
+
 function drawTree(x, z, seed) {
   if (nearD(x, 3.0, z) < 0) return;
+  ensureTreeSprites();
   const p = persp(z);
   const u = scaleX * p;
   const bx = sx(x, z);
   const yb = projY(z, 0.12);
-  softShadow(x, z, 0.55, 0.18, 0.4);
-  // tree pit
-  ctx.fillStyle = '#5b5147';
-  ctx.beginPath(); ctx.ellipse(bx, yb, 0.28 * u, 0.07 * f * p, 0, 0, Math.PI * 2); ctx.fill();
-  // trunk with slight curve
-  const top = projY(z, 1.5);
-  const tg = ctx.createLinearGradient(bx - 0.07 * u, 0, bx + 0.07 * u, 0);
-  tg.addColorStop(0, '#4a3422'); tg.addColorStop(0.5, '#7a5a3c'); tg.addColorStop(1, '#3e2b1c');
-  ctx.fillStyle = tg;
-  ctx.beginPath();
-  ctx.moveTo(bx - 0.07 * u, yb); ctx.lineTo(bx + 0.07 * u, yb);
-  ctx.lineTo(bx + 0.045 * u, top); ctx.lineTo(bx - 0.045 * u, top);
-  ctx.closePath(); ctx.fill();
-  // canopy: several overlapping blobs with shading
-  const r = (0.62 + 0.18 * hsh(seed)) * u;
-  const cy = projY(z, 2.25);
-  const blobs = [[0, 0, 1.0], [-0.55, 0.2, 0.7], [0.55, 0.15, 0.72], [-0.25, -0.45, 0.68], [0.3, -0.4, 0.7]];
-  for (let i = 0; i < blobs.length; i++) {
-    const [ox, oy, rr] = blobs[i];
-    const cx2 = bx + ox * r, cy2 = cy + oy * r * (f / scaleX);
-    const grd = ctx.createRadialGradient(cx2 - rr * r * 0.35, cy2 - rr * r * 0.4, rr * r * 0.1, cx2, cy2, rr * r);
-    const tone = hsh(seed * 3 + i);
-    grd.addColorStop(0, tone > 0.5 ? '#7fae52' : '#74a34b');
-    grd.addColorStop(0.6, '#4f8339');
-    grd.addColorStop(1, '#2f5526');
-    ctx.fillStyle = grd;
-    ctx.beginPath(); ctx.arc(cx2, cy2, rr * r, 0, Math.PI * 2); ctx.fill();
+  // species, size and mirroring vary per tree, but stay fixed for a given tree
+  const v = Math.min(2, Math.floor(hsh(seed * 5 + 1) * 3));
+  const k = (0.93 + 0.11 * hsh(seed * 9 + 2)) * u / TREE_PXW; // max crown half-width 0.681 * 1.04 = 0.71 world
+  const spr = TREE_SPRITES[v];
+  if (hsh(seed * 13 + 3) > 0.5) {
+    ctx.save();
+    ctx.translate(bx, yb);
+    ctx.scale(-k, k);
+    ctx.drawImage(spr, -TREE_BX, -TREE_BY, TREE_W, TREE_H);
+    ctx.restore();
+  } else {
+    ctx.drawImage(spr, bx - TREE_BX * k, yb - TREE_BY * k, TREE_W * k, TREE_H * k);
   }
+}
+
+// one house of the street; the same id always gives the same house (also used by the far LOD in horizon.js)
+function cityBuilding(id, z) {
+  const len = 6.0 - 0.15 - hsh(id * 3) * 0.9;
+  const h = 4.5 + hsh(id * 5) * 7.5; // some roofs stay below the camera, taller houses rise above the horizon
+  return {
+    id, z: z + hsh(id * 7) * 0.3, len, h,
+    depth: 3 + hsh(id * 11) * 2,
+    col: BLD_COLORS[Math.floor(hsh(id * 17) * BLD_COLORS.length)],
+    roof: ROOF_COLORS[Math.floor(hsh(id * 19) * ROOF_COLORS.length)],
+    pitched: hsh(id * 23) > 0.55 && h < 7.5,
+    roofH: 0.8 + hsh(id * 29) * 0.6,
+    shop: hsh(id * 31) > 0.6,
+    door: ['#5a3420', '#2f4f6f', '#7a2e2e', '#3b5d3a'][Math.floor(hsh(id * 37) * 4)]
+  };
 }
 
 function drawCity() {
   const zFar = DRAW_DIST + 10;
+  hzBeforeCity(); // horizon hook: far backdrop / far LOD, drawn behind every detailed house
   const period = 6.0;
   const first = Math.floor((distance - 4) / period);
   const items = [];
+  const trees = []; // drawn after all buildings, see below
   for (let i = first; ; i++) {
     const z = i * period - distance;
     if (z > zFar) break;
     for (const side of [-1, 1]) {
       const id = i * 2 + (side > 0 ? 1 : 0) + 1000;
-      const len = period - 0.15 - hsh(id * 3) * 0.9;
-      const h = 4.5 + hsh(id * 5) * 7.5; // some roofs stay below the camera, taller houses rise above the horizon
-      const b = {
-        id, z: z + hsh(id * 7) * 0.3, len, h,
-        depth: 3 + hsh(id * 11) * 2,
-        col: BLD_COLORS[Math.floor(hsh(id * 17) * BLD_COLORS.length)],
-        roof: ROOF_COLORS[Math.floor(hsh(id * 19) * ROOF_COLORS.length)],
-        pitched: hsh(id * 23) > 0.55 && h < 7.5,
-        roofH: 0.8 + hsh(id * 29) * 0.6,
-        shop: hsh(id * 31) > 0.6,
-        door: ['#5a3420', '#2f4f6f', '#7a2e2e', '#3b5d3a'][Math.floor(hsh(id * 37) * 4)]
-      };
+      const b = cityBuilding(id, z);
       if (b.z + b.len < -3) continue;
       items.push({ z: b.z, kind: 'b', b, side });
       const k = Math.floor(hsh(id * 41) * 3);
       const px = side * (ROAD_HALF + SW_W * 0.55);
       if (k === 0) items.push({ z: z + period * 0.5, kind: 'l', x: px });
-      else if (k === 1) items.push({ z: z + period * 0.5, kind: 't', x: px, seed: id });
+      // trees stand in the middle of the sidewalk strip, between the kerb and the house facades
+      else if (k === 1) trees.push({ z: z + period * 0.5, x: side * (ROAD_HALF + SW_W * 0.5), seed: id });
     }
   }
   items.sort((a, c) => c.z - a.z);
   for (const it of items) {
     if (it.kind === 'b') drawBuilding(it.b, it.side);
     else if (it.kind === 'l') drawLamp(it.x, it.z);
-    else drawTree(it.x, it.z, it.seed);
   }
+  // Trees are sidewalk objects in front of the facades. Buildings are sorted by their front (near) edge,
+  // so a building beside a tree used to be drawn after it and painted over it; its far end projects
+  // closer to the road centre, which is why nearer trees sank deeper into the houses. Drawing every
+  // tree after all buildings keeps them in front of the facades at any depth.
+  trees.sort((a, c) => c.z - a.z);
+  for (const t of trees) drawTree(t.x, t.z, t.seed);
 }
