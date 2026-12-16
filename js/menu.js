@@ -65,7 +65,8 @@ function renderSheet() {
       '<li>Baterie se vybíjí, dobíjej ji <em>powerbankami</em>.</li>' +
       '<li>Vyhýbej se lidem, popelnicím a autům v protisměru. <em>Lahve</em> tě opijí: zpomalí tě a prohodí ovládání.</li>' +
       '<li>Na <em>olejové skvrně</em> ti chvíli kloužou kola – pruh měníš pomalu.</li>' +
-      '<li>Na <em>chodník</em> se dá vjet, ale stojí tam lampy a stromy.</li></ul>';
+      '<li>Na <em>chodník</em> se dá vjet, ale stojí tam lampy a stromy.</li>' +
+      '<li><em>Obtížnost</em> (v menu): Lehká – bez aut, která projíždějí křižovatkou napříč; Obtížná – i s nimi.</li></ul>';
   } else if (sheetKind === 'settings') {
     title = 'Nastavení';
     html = '<div class="it"><div class="tx"><b>Hudba</b></div><button class="btn sm' + (save.music ? '' : ' off') + '" data-toggle="music">' + (save.music ? 'Zapnuto' : 'Vypnuto') + '</button></div>' +
@@ -80,7 +81,29 @@ function openSheet(kind) { sheetKind = kind; renderSheet(); $('sheetB').scrollTo
 function closeSheet() { sheetKind = ''; syncUI(); }
 
 // like in arcade runners: tap anywhere on the menu (outside its buttons) to start
-$('menu').addEventListener('click', function (e) { if (!e.target.closest('button')) startGame(); });
+$('menu').addEventListener('click', function (e) { if (!e.target.closest('button, .diff')) startGame(); });
+// difficulty switch: one button per DIFFICULTIES row; click / tap, Enter / Space on a focused button, or ← → while one is focused
+function renderDiff() {
+  $('diffRow').querySelectorAll('.seg').forEach(function (b) {
+    const on = b.dataset.diff === difficulty;
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1;
+  });
+}
+DIFFICULTIES.forEach(function (d) {
+  const b = document.createElement('button');
+  b.className = 'btn seg'; b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.diff = d.id; b.textContent = d.label;
+  b.addEventListener('click', function () { if (difficulty !== d.id) { setDifficulty(d.id); sfx.ui(); } renderDiff(); });
+  $('diffRow').appendChild(b);
+});
+$('diffRow').addEventListener('keydown', function (e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault(); e.stopPropagation();                     // not a lane change
+  const i = DIFFICULTIES.findIndex(x => x.id === difficulty), n = DIFFICULTIES.length;
+  const d = DIFFICULTIES[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n];
+  setDifficulty(d.id); sfx.ui(); renderDiff();
+  $('diffRow').querySelector('[data-diff="' + d.id + '"]').focus();
+});
+renderDiff();
 $('btnAgain').addEventListener('click', function () { if (overTimer > 0.6) startGame(); });
 $('btnMenu').addEventListener('click', function () { sfx.ui(); goMenu(); });
 $('btnPause').addEventListener('click', function () { sfx.ui(); pauseGame(); });

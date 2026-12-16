@@ -13,14 +13,17 @@ const TYPES = {
   lamp:     { low: false, h: 3.4, w: 0.26, d: 0.26 },  // sidewalk furniture (see sidewalkItems in world.js), never in a row
   tree:     { low: false, h: 3.0, w: 0.44, d: 0.44 },
   ambulance: { low: false, h: 1.3, w: 1.0, d: 2.5 },   // oncoming cars (traffic.js), never in a row
-  suv:       { low: false, h: 1.5, w: 1.1, d: 2.55 }
+  suv:       { low: false, h: 1.5, w: 1.1, d: 2.55 },
+  xamb:      { low: false, h: 1.75, w: 4.2, d: 1.7 },  // vehicles crossing at an intersection (intersection.js): w = length along x
+  xsuv:      { low: false, h: 2.0, w: 3.8, d: 1.8 }
 };
 // Game-over text per obstacle type
 const CRASH_MSG = {
   woman: 'Konec volným jízdám!', womanDog: 'On nic nedělá!', bin: 'Vyneste odpadky!',
   drunk: 'Zakopl jsi o štamgasta!', pothole: 'Vítej na českých silnicích!',
   lamp: 'Lampa se neuhne!', tree: 'Strom se neuhne!',
-  ambulance: 'Hovado!', suv: 'Hovado!'
+  ambulance: 'Nemáš reflexy závodníka!', xamb: 'Nemáš reflexy závodníka!',
+  suv: 'Potkal jsi hranatou legendu!', xsuv: 'Potkal jsi hranatou legendu!'
 };
 function crashReason(o) {
   if (CRASH_MSG[o.type]) return CRASH_MSG[o.type];
@@ -181,6 +184,7 @@ function update(dt) {
 
   for (const o of obstacles) o.z -= dz;
   trafficUpdate(dt); // oncoming cars: spawn / move
+  xsAmbUpdate(dt);   // vehicle crossing at an intersection: spawn / move
   for (const c of likes) { c.z -= dz; c.t += dt * 6; }
   for (const e of energies) { e.z -= dz; e.t += dt * 4; }
   for (const ft of floats) { ft.life -= dt; ft.y += dt * 0.9; }
@@ -224,7 +228,6 @@ function update(dt) {
       for (let i = 0; i < 14; i++) particles.push({ x: o.x, y: 0.7, z: o.z, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: 0, life: 0.6, col: i % 2 ? '#9fe8ff' : '#ffffff' });
       continue;
     }
-    if (isCar(o)) floats.push({ x: o.x, y: 1.6, z: 0, life: 1.2, text: 'Hovado!', col: '#ff8a7a' });
     gameOver(crashReason(o));
     break;
   }

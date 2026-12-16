@@ -35,6 +35,8 @@ function drawObstacle(o) {
     drawSpriteAt(SPRITES[BOTTLE_SPRITES[v]], o.x, o.z, BOTTLE_ASPECT_H[v]);
   } else if (o.type === 'ambulance' || o.type === 'suv') {
     drawCar(o);
+  } else if (o.veh) {                      // crossing vehicle at an intersection (intersection.js)
+    xsDrawVehicle(o);
   } else if (o.type === 'bin') {
     softShadow(o.x, o.z + 0.1, 0.62, 0.22, 0.5);
     drawSpriteAt(SPRITES.bin, o.x, o.z, 1.35);
@@ -97,15 +99,49 @@ function drawOil(o) {
 // ---------- a drunk lying across the lane, sleeping it off with a big brown PET bottle of beer (generic, no label text) ----------
 // Drawn in 2D at the obstacle's depth (1 unit = 1 world unit): limbs are thick round strokes with a dark outline, the body
 // and the head have soft gradients; the belly rises and falls as he snores, Zzz float up.
+// Baked sprites (bake.js): the figure is drawn by drunkFigure() into offscreen canvases once and then drawn with drawImage. The body is baked in 16
+// animation frames (breathing, bottle sway and snoring mouth share one 5.7 s cycle), the "Zzz" in 12 frames (2 s cycle), mirrored or not, at
+// scale buckets of 32 .. 512 device px per world unit. drawDrunkLive() is the original per-frame drawing (kept for comparison / fallback).
+let drunkSpritesOn = true;
+const DRUNK_BOX = { x0: -0.95, y0: -0.92, w: 1.9, h: 1.0 };
+function drunkFrame(t, flip, parts, B) {
+  const kb = parts === 1 ? Math.round(((t * 1.1) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI) * 16) % 16
+                         : Math.round((((t * 0.5) % 1) + 1) % 1 * 12) % 12;
+  const key = 'drunk' + parts + (flip ? 'f' : 'n') + '|' + B + '|' + kb;
+  let spr = bakeGet(key);
+  if (!spr) {
+    const tf = parts === 1 ? kb / 16 * 2 * Math.PI / 1.1 : kb / 6;     // the animation time of this frame
+    spr = bakeCanvas(key, DRUNK_BOX.w, DRUNK_BOX.h, B, DRUNK_BOX.x0, DRUNK_BOX.y0, () => drunkFigure(tf, flip, parts));
+  }
+  return spr;
+}
 function drawDrunk(o) {
+  if (!drunkSpritesOn) return drawDrunkLive(o);
   if (o.z - 0.3 + K_CAM < NEAR) return;
   const u = scaleX * persp(o.z), cx = sx(o.x, o.z), gy = projY(o.z, 0);
-  const t = time + (o.seed || 0), br = Math.sin(t * 2.2) * 0.012;     // breathing
+  const t = time + (o.seed || 0), flip = !!o.flip;
+  let B = 32; while (B < u * DPR && B < 512) B *= 2;
+  const body = drunkFrame(t, flip, 1, B), zzz = drunkFrame(t, flip, 2, B);
+  if (!body || !zzz) return drawDrunkLive(o);
+  softShadow(o.x, o.z, 0.75, 0.24, 0.5);
+  ctx.drawImage(body.cv, cx + DRUNK_BOX.x0 * u, gy + DRUNK_BOX.y0 * u, DRUNK_BOX.w * u, DRUNK_BOX.h * u);
+  ctx.drawImage(zzz.cv, cx + DRUNK_BOX.x0 * u, gy + DRUNK_BOX.y0 * u, DRUNK_BOX.w * u, DRUNK_BOX.h * u);
+}
+function drawDrunkLive(o) {
+  if (o.z - 0.3 + K_CAM < NEAR) return;
+  const u = scaleX * persp(o.z), cx = sx(o.x, o.z), gy = projY(o.z, 0);
   softShadow(o.x, o.z, 0.75, 0.24, 0.5);
   ctx.save();
   ctx.translate(cx, gy); ctx.scale(u, u);
-  if (o.flip) ctx.scale(-1, 1);
+  drunkFigure(time + (o.seed || 0), !!o.flip, 3);
+  ctx.restore();
+}
+// the figure in world units around its origin (the point on the ground under the middle); parts: 1 = body, 2 = Zzz
+function drunkFigure(t, flip, parts) {
+  const br = Math.sin(t * 2.2) * 0.012;     // breathing
+  if (flip) ctx.scale(-1, 1);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (parts & 1) {
   const OUT = '#2a1f2e';
   const limb = (pts, w, fill) => {
     ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
@@ -168,19 +204,21 @@ function drawDrunk(o) {
   ctx.beginPath(); ctx.moveTo(0.47, -0.245); ctx.lineTo(0.53, -0.235); ctx.stroke();                                              // brow
   // flat cap fallen next to him
   ell(0.7, -0.035, 0.1, 0.035, 0.1, '#5a5f52'); ell(0.77, -0.025, 0.05, 0.018, 0.1, '#43473d');
+  }
   // Zzz
-  if (o.flip) ctx.scale(-1, 1);
-  const zx = o.flip ? -0.5 : 0.5;
+  if (parts & 2) {
+  if (flip) ctx.scale(-1, 1);
+  const zx = flip ? -0.5 : 0.5;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 0.025; ctx.strokeStyle = 'rgba(27,18,51,0.7)'; ctx.fillStyle = '#ffffff';
   for (let k = 0; k < 3; k++) {
     const p = (t * 0.5 + k / 3) % 1;
     ctx.globalAlpha = Math.sin(p * Math.PI);
     ctx.font = '800 ' + (0.1 + 0.08 * p).toFixed(3) + 'px ' + FONT;
-    const X = zx + (o.flip ? -1 : 1) * p * 0.2, Y = -0.32 - p * 0.45;
+    const X = zx + (flip ? -1 : 1) * p * 0.2, Y = -0.32 - p * 0.45;
     ctx.strokeText('Z', X, Y); ctx.fillText('Z', X, Y);
   }
   ctx.globalAlpha = 1;
-  ctx.restore();
+  }
 }
 
 // ---------- woman walking a small dog on a lead ----------

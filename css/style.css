@@ -39,6 +39,14 @@ canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
 .tap { margin-bottom: 14px; font-size: clamp(22px, 6.4vw, 32px); font-weight: 900; font-style: italic; pointer-events: none;
        -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; animation: pulse 1.3s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.06); } }
+/* difficulty switch: a pill with one segment button per level (buttons are made from DIFFICULTIES in menu.js) */
+.diff { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; padding: 5px 6px 5px 12px; border-radius: 999px; cursor: default;
+        background: rgba(27,18,51,.85); border: 2px solid rgba(255,255,255,.28); }
+.diffL { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; opacity: .85; margin-right: 2px; }
+.btn.seg { font-size: 15px; font-weight: 900; font-style: italic; padding: 7px 14px; border-radius: 999px; border-width: 2px;
+           box-shadow: 0 3px 0 var(--ink); background: #5c5480; text-shadow: 0 1px 0 rgba(27,18,51,.6); }
+.btn.seg.on { background: var(--yel); color: var(--ink) !important; text-shadow: none; }
+.btn.seg:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .bottom { display: flex; gap: 12px; width: 100%; max-width: 520px; }
 .btn.wide { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 8px; border-radius: 18px;
             font-size: clamp(18px, 5.4vw, 26px); font-weight: 900; font-style: italic; text-shadow: 0 2px 0 rgba(27,18,51,.6); }
@@ -96,6 +104,7 @@ canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
 @media (max-height: 460px) {
   .logo { max-height: 44vh; margin-top: -4px; }
   .tap { margin-bottom: 6px; }
+  .diff { margin-bottom: 8px; }
   .btn.wide { padding: 8px; }
   .big { font-size: 44px; } .overT { font-size: 28px; }
 }

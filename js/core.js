@@ -1,7 +1,7 @@
 'use strict';
 
 const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d');   // let: bake.js temporarily redirects it to an offscreen canvas while it bakes a sprite
 
 // ---------- Layout ----------
 let W = 0, H = 0, DPR = 1;

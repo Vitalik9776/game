@@ -15,6 +15,24 @@ try {
   if (Array.isArray(raw.m)) raw.m.slice(0, 3).forEach((q, i) => { if (q && Number.isFinite(q.l) && Number.isFinite(q.p)) save.m[i] = { l: q.l, p: q.p }; });
   save.batt = Math.min(5, save.batt); save.charge = Math.min(5, save.charge); save.shields = Math.min(3, save.shields);
 } catch (e) {}
+// ---------- Difficulty ----------
+// One row per level, shown in the menu in this order. Game code never tests the id, only the flags of the current level (diff()),
+// so a new level is just a new row here (plus its flags where they are read):
+//   crossing - vehicles crossing at intersections (intersection.js); off = Vitalik's version: no crossing vehicles, the road cars of
+//              traffic.js are never held back for them, lamps / trees also stand right before a cross street
+const DIFFICULTIES = [
+  { id: 'easy', label: 'Lehká', crossing: false },
+  { id: 'hard', label: 'Obtížná', crossing: true }
+];
+const DIFF_KEY = 'scootergame_difficulty';
+let difficulty = DIFFICULTIES[0].id;    // default: Lehká
+try { const d = localStorage.getItem(DIFF_KEY); if (DIFFICULTIES.some(x => x.id === d)) difficulty = d; } catch (e) {}
+function diff() { return DIFFICULTIES.find(x => x.id === difficulty) || DIFFICULTIES[0]; }
+function setDifficulty(id) {
+  if (!DIFFICULTIES.some(x => x.id === id)) return;
+  difficulty = id;
+  try { localStorage.setItem(DIFF_KEY, id); } catch (e) {}
+}
 function persist() { try { localStorage.setItem('scootergame_save', JSON.stringify(save)); } catch (e) {} }
 
 // Missions: three endless tracks, each level raises the target and the reward.
