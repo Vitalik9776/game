@@ -58,6 +58,7 @@ function drawHUDInner() {
   if (state === STATE.PLAY) {
     let row = 0;
     if (drunkT > 0) debuffBar('Opilost', '#e0b3ff', '#8e44d6', '#f0a23a', drunkT, DEBUFF_T, row++);
+    if (brocT > 0) debuffBar('Brokolice', '#b6f29a', '#2f7f2a', '#9be15d', brocT, BROC_T, row++);
     if (slipT > 0) debuffBar('Olej – klouže to', '#9fd3ff', '#1f3b5c', '#6fc3ff', slipT, OIL_T, row++);
   }
 }
@@ -132,6 +133,13 @@ function render() {
     ctx.fillRect(-20, -20, W + 40, H + 40);
     const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
     vg.addColorStop(0, 'rgba(255,170,60,0)'); vg.addColorStop(1, 'rgba(120,40,160,' + (0.28 * drunkK).toFixed(3) + ')');
+    ctx.fillStyle = vg; ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+  if (brocK > 0 && (state === STATE.PLAY || state === STATE.OVER)) {   // broccoli: green tint + green vignette
+    ctx.fillStyle = 'rgba(70,170,50,' + (0.10 * brocK).toFixed(3) + ')';
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
+    vg.addColorStop(0, 'rgba(160,230,90,0)'); vg.addColorStop(1, 'rgba(30,110,30,' + (0.28 * brocK).toFixed(3) + ')');
     ctx.fillStyle = vg; ctx.fillRect(-20, -20, W + 40, H + 40);
   }
   if (state !== STATE.START) drawHUD();

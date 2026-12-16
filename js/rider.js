@@ -177,6 +177,7 @@ function drawPlayer() {
     // rider: body + arm, deformed at sprite resolution then scaled once
     r2deformRider(d);
     ctx.drawImage(r2off, -w / 2, -h + 0.02 * S - R2_OFF_Y * rs, r2off.width * rs, r2off.height * rs);
+    drawBrocHead(-w / 2, -h + 0.02 * S + d * rs, rs);              // broccoli debuff: big curly hair (market.js)
   }
   ctx.restore();
 }

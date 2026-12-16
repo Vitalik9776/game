@@ -34,6 +34,8 @@ window.__game = {
   get x() { return Math.round(player.x*100)/100; },
   get speed() { return speed; },
   get drunk() { return drunkT; },
+  forceBroc(t) { brocT = (t === undefined ? BROC_T : t); if (brocT > 0) brocK = 1; },
+  get broc() { return brocT; },
   forceDebuff(t) { drunkT = (t === undefined ? DEBUFF_T : t); if (drunkT > 0) drunkK = 1; },
   get obstacles() { return obstacles.map(o => ({ lane: o.lane, z: o.z, type: o.type })); },
   get jumpY() { return player.jumpY; },

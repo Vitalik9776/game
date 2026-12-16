@@ -29,6 +29,8 @@ function drawObstacle(o) {
     drawWomanSprite(o);
   } else if (o.type === 'womanDog') {
     drawWomanDog(o);
+  } else if (o.type === 'bottle' && o.broc) {
+    drawBroccoli(o);                       // farmers' market (market.js)
   } else if (o.type === 'bottle') {
     const v = (o.variant || 0) % 4;
     softShadow(o.x, o.z + 0.05, 0.42, 0.16, 0.5);
