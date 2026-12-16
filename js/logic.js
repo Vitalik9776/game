@@ -96,7 +96,8 @@ function spawnRow() {
     const free = ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l));
     let l;
     if (sideOk.length && Math.random() < 0.25) l = sideOk[Math.floor(Math.random() * sideOk.length)];
-    else l = free.length ? free[Math.floor(Math.random() * free.length)] : ROAD_LANES[Math.floor(Math.random() * 3)];
+    else if (free.length) l = free[Math.floor(Math.random() * free.length)];
+    else { const nk = ROAD_LANES.filter(q => !keeps.includes(q)); l = nk[Math.floor(Math.random() * nk.length)]; }   // never into a lane reserved for a car
     for (let i = 0; i < n; i++) likes.push({ lane: l, x: laneX(l), z: startZ - i * 1.6, got: false, t: Math.random() * 6 });
   }
 
@@ -105,9 +106,12 @@ function spawnRow() {
   if (rowCount % ENERGY_EVERY === 0) {
     const free = ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l) && !obstacles.some(o => o.lane === l && o.z < z - 0.5 && o.z > z - 13));
     const pool = free.length ? free : ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l && blocksLane(c)));
-    const l = pool[Math.floor(Math.random() * pool.length)];
-    const ez = z - 7.5;
-    likes = likes.filter(c => !(c.lane === l && Math.abs(c.z - ez) < 1.2));
+    // never delete pick-ups that are already on the street: prefer a lane (and then a distance) where no pick-up sits at the power bank
+    const ez0 = z - 7.5, likeAt = (l, e) => likes.some(c => c.lane === l && Math.abs(c.z - e) < 1.2 && !c.got);
+    let l = pool[Math.floor(Math.random() * pool.length)], ez = ez0;
+    const clean = pool.filter(q => !likeAt(q, ez0));
+    if (clean.length) l = clean[Math.floor(Math.random() * clean.length)];
+    else for (const d of [1.4, -1.4, 2.8, -2.8, 4.2, -4.2]) if (!likeAt(l, ez0 + d)) { ez = ez0 + d; break; }
     energies.push({ lane: l, x: laneX(l), z: ez, got: false, t: Math.random() * 6 });
   }
 }
