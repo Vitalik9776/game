@@ -95,6 +95,8 @@ canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
 .center .btn { width: 100%; max-width: 280px; box-sizing: border-box; }
 .center .btn.play { animation: none; font-size: 26px; }
 .btn.ghost { background: #4a3d86; margin-top: 12px; font-size: 16px; }
+.btn.revive { background: linear-gradient(180deg, #5fe08a, #1f9e55); font-size: 19px; font-weight: 900; font-style: italic; white-space: nowrap;
+              margin-bottom: 12px; text-shadow: 0 2px 0 rgba(27,18,51,.6); }   /* "Jet dál (reklama)" on the game over card */
 
 #btnPause { position: absolute; top: calc(6px + var(--st)); right: 10px; width: 40px; height: 40px; padding: 0; display: none;
             pointer-events: auto; border-radius: 12px; background: rgba(27,18,51,.72); border: 2px solid rgba(255,255,255,.55);
@@ -107,5 +109,7 @@ canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
   .diff { margin-bottom: 8px; }
   .btn.wide { padding: 8px; }
   .big { font-size: 44px; } .overT { font-size: 28px; }
+  .center { padding: 12px 18px 14px; } .stats { margin: 6px 0 10px; } .newRec { margin-top: 3px; }
+  .center .btn { padding-top: 6px; padding-bottom: 6px; } .btn.revive { margin-bottom: 8px; } .btn.ghost { margin-top: 8px; }   /* game over card with 3 buttons fits a landscape phone */
 }
 @media (prefers-reduced-motion: reduce) { .tap { animation: none; } }
