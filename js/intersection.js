@@ -243,17 +243,29 @@ function xsAfterCity() {
 // shorter than 5.8 - 0.36 = 5.44 always leaves an outer lane free (ambulance 4.2 long: lane +2 free while its centre is left of x = +0.62,
 // lane -2 once it is right of x = -0.62; SUV 3.8: +-1.02). The cross street has no lamps or trees in the rows next to it (world.js swLampSide / swTreeSide), so
 // that sidewalk lane is really rideable. Each shows up (sound + light cue right away, in the cross street ~3 s before the rider arrives);
-// speeds and arrival offsets are those of PR #4: with slower vehicles (3.2 / 3.5) the hidden start X0 / V got longer than the planned lead, so the
-// wait below was clamped to 0 and the vehicle reached the road later than planned and blocked it longer (see xsAmbUpdate).
+// speeds are those of PR #4 (4.0 / 4.4); with slower vehicles (3.2 / 3.5) the hidden start X0 / V got longer than the planned lead, so the
+// wait below was clamped to 0 and the vehicle reached the road earlier than planned (see xsAmbUpdate).
+// Passability (simulated with all start lanes -2..2, rider speed 9..26, both directions, both vehicles, both street variants, lane change 0.16 s,
+// 0.2 s between swipes, 0.3 s reaction after the vehicle shows up in the gap between the houses - see patches / xsim.js): the opening between the houses is
+// narrow (xsVehClip) and shrinks as the rider approaches, so the vehicle is seen only ~1 s before it crosses; with the PR #4 arrival offsets
+// (up to 0.2 s AFTER the centre crossed the axis) a rider on one pavement had to reach the opposite pavement (4 lane changes) in less time than it
+// takes, and 2-3 % of all cases were impossible. Now the centre has always crossed the axis 0.7 s (ambulance) / 0.8 s (SUV) .. 1.3 s before the rider
+// arrives at speed 9 (0.4 / 0.5 s at speed 26; dMax / XS_OFF_MIN / XS_OFF_K): worst-case spare time >= 0.65 s, no case impossible.
 const XS_VEH = {
-  ambulance: { L: 4.2, H: 1.75, D: 1.7, V: 4.0, X0: 8.5, dMax: 0.2,   // length (x), height, depth (z), speed (u/s), hidden start |x|,
+  ambulance: { L: 4.2, H: 1.75, D: 1.7, V: 4.0, X0: 8.5, dMax: -0.7,  // length (x), height, depth (z), speed (u/s), hidden start |x|,
     shd: { hMax: 1.5, f0: 0.01, f1: 0.995, wf: [0.226, 0.8], wy: 0.3, wr: 0.3,   // shadow profile (fraction of length from the rear, height in m)
       prof: [[0.008, 0.2], [0.008, 0.52], [0.0857, 1.5], [0.486, 1.5], [0.674, 0.87], [0.933, 0.76], [0.995, 0.57], [0.995, 0.2]] } },
-  suv:       { L: 3.8, H: 2.0, D: 1.8, V: 4.4, X0: 8.5, dMax: 0.1,     // latest arrival offset (s) after the centre crossed the axis
+  suv:       { L: 3.8, H: 2.0, D: 1.8, V: 4.4, X0: 8.5, dMax: -0.8,     // latest arrival offset (s) of the centre crossing the axis, relative to the rider's arrival (negative = before)
     shd: { hMax: 1.76, f0: 0.02, f1: 0.992, wf: [0.237, 0.774], wy: 0.39, wr: 0.38,
       prof: [[0.074, 0.44], [0.074, 1.76], [0.705, 1.76], [0.795, 1.14], [0.992, 1.14], [0.992, 0.44]], spare: [[0.005, 0.52], [0.005, 1.38], [0.074, 1.38], [0.074, 0.52]] } }
 };
 const XS_AMB = XS_VEH.ambulance;
+// earliest arrival offset (s) of the centre crossing the axis relative to the rider's arrival; XS_OFF_K: the latest offset moves 0.3 s later from
+// speed 9 to speed 26 (more threat where there is more spare time)
+const XS_OFF_MIN = -1.3, XS_OFF_K = 0.3;
+// distance (u) of the cross street at which the vehicle is created: it needs X0 / V s to come from its hidden start to the axis plus ~1.6 s of lead;
+// scaled with the rider speed (was 3.2 s of travel = 38 .. 84 u, too short at speed for the slower vehicles)
+function xsTrig(sp, type) { const C = XS_VEH[type]; return Math.min(110, Math.max(38, sp * (C.X0 / C.V + 1.6) + 6)); }
 function xsHasAmb(m) { return diff().crossing && m > 0 && hsh(m * 7 + 10) < 0.5; }   // a vehicle at about every second intersection (never the first one); none on Lehká
 function xsVehicle(m) { return hsh(m * 29 + 9) < 0.5 ? 'suv' : 'ambulance'; } // which one: seeded 50/50 (S A S A A S A S S A ...)
 let xsAmbDone = new Set(), xsAmbSirenT = 0, xsAmbSpr = null, xsSuvSpr = null;
@@ -267,20 +279,20 @@ function xsAmbCreate(q, dir, wait, type) {
 // called every update step while playing: spawns the vehicle for an approaching intersection and moves it
 function xsAmbUpdate(dt) {
   const span = 6 * XS_BLOCK_ROWS, m0 = Math.floor(distance / span);
-  const trig = Math.min(84, Math.max(38, speed * 3.2));      // starts ~3.2 s before the rider arrives (38 u at low speed)
   for (let m = m0 - 1; m <= m0 + 2; m++) {
     if (!xsHasAmb(m) || xsAmbDone.has(m)) continue;
-    const q = xsMake(m);
-    if (q.mid > trig) continue;
+    const q = xsMake(m), type = xsVehicle(m), C = XS_VEH[type];
+    if (q.mid > xsTrig(speed, type)) continue;                 // creation: X0 / V + ~1.6 s before the rider arrives (38 .. 110 u)
     if (q.mid >= 22 && obstacles.some(isCar)) continue;          // one of the road cars (traffic.js) is still on the street: wait, never both at once
     xsAmbDone.add(m);
     if (q.mid < 22) continue;                                   // too close already (e.g. after a long pause): skip
-    const type = xsVehicle(m), C = XS_VEH[type];
     const dir = hsh(m * 17 + 3) > 0.5 ? 1 : -1;
-    // the centre crosses x = 0 at (expected arrival + offset in -0.9..dMax s): the rider usually meets it right after it has passed
-    // the middle, never while it is only just peeking out; at least one outer lane is always free (see the note above XS_VEH)
+    // the centre crosses x = 0 at (expected arrival + offset in XS_OFF_MIN..dMax s), always BEFORE the rider arrives: the rider meets the vehicle's
+    // tail, never its nose; at least one outer lane is always free (see the note above XS_VEH)
     const ta = (q.mid + (dir > 0 ? -1 : 1) * (q.v === 'A' ? 2.3 : 5.6)) / Math.max(speed, 1);
-    const wait = Math.max(0, ta + (hsh(m * 37 + 9) * (C.dMax + 0.9) - 0.9) - C.X0 / C.V);
+    const dMax = C.dMax + XS_OFF_K * Math.min(1, Math.max(0, (speed - 9) / 17));
+    const wait = ta + XS_OFF_MIN + hsh(m * 37 + 9) * (dMax - XS_OFF_MIN) - C.X0 / C.V;
+    if (wait < 0) continue;                                    // created too late (a road car held it back): it could no longer arrive at the planned time, skip it
     xsAmbCreate(q, dir, wait, type);
     if (type === 'suv') v8Play();                                // V8 rev announces the SUV (plays ~4.5 s, then stops); marchPlay() is the old march
   }
@@ -301,7 +313,7 @@ function xsAmbUpdate(dt) {
 function xsVehBusy() {
   if (obstacles.some(o => o.veh && !o.got)) return true;
   const span = 6 * XS_BLOCK_ROWS, m0 = Math.floor(distance / span), sp = Math.max(speed, 1);
-  const look = Math.min(84, Math.max(38, sp * 3.2)) + sp * (CAR_SPAWN_Z / (sp + 7) + 0.8);
+  const look = Math.max(xsTrig(sp, 'ambulance'), xsTrig(sp, 'suv')) + sp * (CAR_SPAWN_Z / (sp + 7) + 0.8);
   for (let m = m0 - 1; m <= m0 + 2; m++) {
     if (!xsHasAmb(m) || xsAmbDone.has(m)) continue;
     if (xsMake(m).mid < look) return true;

@@ -20,7 +20,11 @@ const CARS = {
 const CAR_SPAWN_Z = DRAW_DIST - 1;
 const CAR_BACK_Z = -7.6;      // a car from behind waits here (behind the camera, out of view)
 const CAR_WARN = 1.4;         // s between the "!" + horn and the car setting off
-const CAR_PASS_V = 8;         // how much faster than the rider a car from behind drives
+// A car from behind overtakes the rider at a speed RELATIVE to the rider: CAR_PASS_V + CAR_PASS_K * speed (u/s). With a fixed 8 u/s it took ~12 s to
+// leave the street at any game speed (the faster the game, the more street the rider covered meanwhile), the lane stayed reserved the whole time
+// and spawnRow() could not use it. Now it takes ~5.4 s at speed 9, ~4 s at 17 and ~3.4 s at 26, the "!" warning (CAR_WARN) is unchanged.
+const CAR_PASS_V = 10, CAR_PASS_K = 0.6;
+function carRelSpeed() { return CAR_PASS_V + CAR_PASS_K * speed; }
 let carTimer = 0, carSirenT = 0;
 let carPlan = null;           // { lane, type, dir, t }: lane reserved for the next car
 
@@ -38,7 +42,8 @@ function carKeep() {
 function carLaneClear(L) {
   if (xsVehBusy()) return false;                                  // a vehicle crosses / is about to cross at an intersection (intersection.js)
   if (obstacles.some(o => o.lane === L && o.z > -2.6 && o.z < CAR_SPAWN_Z + 3)) return false;
-  if (energies.some(e => e.lane === L && e.z > -1)) return false;
+  if (energies.some(e => e.lane === L && e.z > -1 && !e.got)) return false;
+  if (likes.some(c => c.lane === L && c.z > -1 && !c.got)) return false;   // pick-ups already on the street stay: the car waits until they are collected / passed
   const excl = carKeep().concat([L]);
   const rows = new Map();
   for (const o of obstacles) if (o.z > -1 && !isCar(o)) { const k = o.z.toFixed(2); if (!rows.has(k)) rows.set(k, []); rows.get(k).push(o); }
@@ -49,7 +54,6 @@ function carLaneClear(L) {
 function trySpawnCar() {
   const P0 = carPlan, L = P0.lane;
   if (obstacles.some(o => isCar(o) && o.lane === L) || !carLaneClear(L)) return false;
-  likes = likes.filter(c => !(c.lane === L && c.z > -1));        // the car would drive through them
   const back = P0.dir > 0;
   obstacles.push({ type: P0.type, dir: P0.dir, lane: L, x: laneX(L), z: back ? CAR_BACK_Z : CAR_SPAWN_Z,
     wait: back ? CAR_WARN : 0, hit: false, honked: back, ph: Math.random() * 6 });
@@ -65,16 +69,20 @@ function trafficUpdate(dt) {
   if (carPlan) {
     carPlan.t += dt;
     if (trySpawnCar() || (carPlan && carPlan.t > 10)) { carPlan = null; carTimer = (4.2 - 2 * diff) * (0.75 + Math.random() * 0.5); }
-  } else if (obstacles.filter(isCar).length < 2 && !xsVehBusy()) {
+  } else if (obstacles.filter(isCar).length < 2 && !xsVehBusy() && carKeep().length === 0) {   // only ONE lane is ever reserved: with two, spawnRow() had no free lane left for obstacles
     carTimer -= dt;
     if (carTimer <= 0 && distance > 50) {
       const busy = obstacles.filter(isCar).map(o => o.lane).concat(carKeep());
       const lanes = ROAD_LANES.filter(l => !busy.includes(l));
       if (lanes.length >= 2) { // always leave a lane without any car
-        // the lane with the fewest things in it right now, so it clears soon
-        const load = L => obstacles.filter(o => o.lane === L && o.z > -1).length + energies.filter(e => e.lane === L && e.z > -1).length;
+        // the lane that clears first: the one whose farthest object (obstacle, pick-up, power bank) is nearest to the rider (-1 = empty)
+        const load = L => Math.max(-1, ...obstacles.filter(o => o.lane === L && o.z > -1).map(o => o.z), ...likes.filter(c => c.lane === L && c.z > -1).map(c => c.z),
+          ...energies.filter(e => e.lane === L && e.z > -1).map(e => e.z));
         const ls = lanes.sort(() => Math.random() - 0.5).sort((a, b) => load(a) - load(b));
-        carPlan = { lane: ls[0], type: Math.random() < 0.5 ? 'ambulance' : 'suv', dir: Math.random() < 0.35 ? 1 : -1, t: 0 };
+        // reserve a lane only when it clears within ~3 s (everything in it is near the rider); otherwise look again in 0.4 s - the reservation
+        // would keep that lane empty of obstacles and pick-ups for the whole wait
+        if (load(ls[0]) > Math.max(20, 3 * speed)) carTimer = 0.4;
+        else carPlan = { lane: ls[0], type: Math.random() < 0.5 ? 'ambulance' : 'suv', dir: Math.random() < 0.35 ? 1 : -1, t: 0 };
       } else carTimer = 0.5;
     }
   }
@@ -85,7 +93,7 @@ function trafficUpdate(dt) {
     o.ph += dt;
     if (o.dir > 0) {
       if (o.wait > 0) { o.wait -= dt; o.z = CAR_BACK_Z; }
-      else o.z += (speed + CAR_PASS_V) * dt;          // undo the common scroll and overtake
+      else o.z += (speed + carRelSpeed()) * dt;       // undo the common scroll and overtake (relative speed carRelSpeed())
       if (o.z > DRAW_DIST + 6) o.got = true;           // gone down the street: frees its lane
     } else {
       o.z -= C.V * dt;
