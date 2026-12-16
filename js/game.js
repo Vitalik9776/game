@@ -13,7 +13,10 @@ const DEBUFF_T = 10;          // seconds
 const DEBUFF_SLOW = 0.7;      // forward speed multiplier while active
 const DEBUFF_EASE = 0.45;     // s, smooth ease in/out of the slowdown
 let drunkT = 0;               // remaining debuff time (s)
-let drunkK = 0;               // 0 = normal, 1 = fully slowed (eased)
+let drunkK = 0;
+// broccoli debuff (farmers' market, market.js): the rider's head grows big; no swapped controls, no slowdown
+const BROC_T = 5;            // seconds
+let brocT = 0, brocK = 0;    // remaining time, 0..1 eased size               // 0 = normal, 1 = fully slowed (eased)
 // oil stain: lane changes are slow (the wheels slide)
 const OIL_T = 2.5;            // seconds
 const SLIP_LANE_T = 0.55;     // s per lane change while slipping (normally LANE_CHANGE_T = 0.16)
@@ -40,7 +43,7 @@ function reset() {
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
-  drunkT = 0; drunkK = 0; slipT = 0;
+  drunkT = 0; drunkK = 0; slipT = 0; brocT = 0; brocK = 0;
   invulnT = 0; countdown = 0;
   resetRiderAnim();
 }

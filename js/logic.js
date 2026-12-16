@@ -86,7 +86,7 @@ function spawnRow() {
   prevRowDist = distance;
   for (const c of chosen) obstacles.push({ lane: c.lane, x: laneX(c.lane), z: z, type: c.type, hit: false,
       variant: Math.floor(Math.random() * BOTTLE_SPRITES.length), seed: Math.random() * 1000, flip: Math.random() < 0.5,
-      dog: Math.floor(Math.random() * 3), banana: c.type === 'oil' && envAtZ(distance + z) === 'market',   // in the market the oil stain is a banana peel
+      dog: Math.floor(Math.random() * 3), banana: c.type === 'oil' && envAtZ(distance + z) === 'market', broc: c.type === 'bottle' && envAtZ(distance + z) === 'market',   // ... and the bottle a broccoli   // in the market the oil stain is a banana peel
       phWave: Math.random() * Math.PI * 2, phSway: Math.random() * Math.PI * 2 });
 
   // likes: prefer a free road lane; now and then a line on a sidewalk (only where no lamp or tree stands)
@@ -152,6 +152,8 @@ function update(dt) {
     drunkK = drunkK < target ? Math.min(target, drunkK + step) : Math.max(target, drunkK - step);
   }
   speed *= 1 - (1 - DEBUFF_SLOW) * drunkK;
+  if (brocT > 0) brocT = Math.max(0, brocT - dt);                 // broccoli: head grows in / shrinks back in 0.4 s
+  brocK = brocT > 0 ? Math.min(1, brocK + dt / 0.4) : Math.max(0, brocK - dt / 0.4);
   const dz = speed * dt;
   battery -= BATT_DRAIN * (1 - 0.05 * save.batt) * dt;
   if (battery <= 0) { battery = 0; gameOver('Došla baterie!'); return; }
@@ -208,6 +210,12 @@ function update(dt) {
       // debuff pickup: collected whenever the player is in the lane, regardless of jump
       if (o.got) continue;
       o.got = true;
+      if (o.broc) {                                                 // broccoli: big head for BROC_T s (picking another one resets it)
+        brocT = BROC_T; sfx.crunch(); buzz(40);
+        floats.push({ x: o.x, y: 1.6, z: 0, life: 0.9, text: 'Brokolice!', col: '#a8f08a' });
+        for (let i = 0; i < 10; i++) particles.push({ x: o.x, y: 0.6, z: o.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#3f8a2c' : '#a8d870' });
+        continue;
+      }
       drunkT = DEBUFF_T; // picking another bottle resets the timer
       sfx.drunk(); buzz(40);
       floats.push({ x: o.x, y: 1.6, z: 0, life: 0.9, text: 'Opilost!', col: '#d9a3ff' });

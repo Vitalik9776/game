@@ -56,7 +56,7 @@ const MK_GOODS = ['tomato', 'apple', 'pumpkin', 'cabbage', 'carrot', 'citrus', '
 const MK_GOODS_COL = { tomato: '#b8321f', apple: '#b4382c', pumpkin: '#d97a22', cabbage: '#8fb460', carrot: '#e07a22', citrus: '#e9b52e', potato: '#b08a5c', pepper: '#c23a22', flowers: '#d46b92', bread: '#c08440' };
 
 // ---------- sprites (made once, in the menu: see bakeWarmList in bake.js) ----------
-const MK = { goods: {}, fig: [], gate: null, bunting: null, lights: null, umb: [], stack: [], pumpkin: [], banana: null };
+const MK = { goods: {}, fig: [], gate: null, bunting: null, lights: null, umb: [], stack: [], pumpkin: [], banana: null, broc: null };
 const MK_PPU = 150;
 function mkSprite(wU, hU, ppu, draw) {
   const cv = makeCanvas(Math.ceil(wU * ppu), Math.ceil(hU * ppu)), c = cv.getContext('2d');
@@ -317,6 +317,7 @@ function mkJobs() {
   J.push(() => { if (!MK.umb.length) MK.umb = [['#e9e4d6', '#d9d2c2'], ['#3f7a52', '#35694a'], ['#c4473a', '#e9e2d2'], ['#3c6a96', '#e6e1d4']].map(p => mkUmbrellaSprite(p[0], p[1])); });
   J.push(() => { if (!MK.stack.length) MK.stack = [mkStackSprite(0), mkStackSprite(1)]; });
   J.push(() => { if (!MK.pumpkin.length) { const a = []; for (let f = 0; f < PUMPKIN_FR; f++) a.push(mkPumpkinFrame(f)); MK.pumpkin = a; } }, () => { if (!MK.banana) MK.banana = mkBananaSprite(); });
+  J.push(() => { if (!MK.broc) MK.broc = mkBroccoliSprite(); }, ...brocHairJobs());
   J.push(() => { if (!MK.bunting) MK.bunting = mkBuntingSprite(); });              // last: mkNeed() checks it
   return J;
 }
@@ -491,3 +492,83 @@ sfx.squash = () => { if (!mkSfxOk()) return; try { const t = actx.currentTime; m
 sfx.peel = () => { if (!mkSfxOk()) return; try { const t = actx.currentTime; mkNoiseBurst(t, 0.09, 0.12, 'bandpass', 1600, 700);
   const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(420, t + 0.04); o.frequency.exponentialRampToValueAtTime(1500, t + 0.24); o.frequency.exponentialRampToValueAtTime(560, t + 0.5);
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.55); } catch (e) {} };
+
+// ---------- broccoli: the market's debuff instead of alcohol (logic.js): the rider's head grows big for BROC_T s ----------
+function mkBroccoliSprite() {                                      // a broccoli head on a pale stalk, no lettering
+  return mkSprite(0.9, 1.05, 160, c => {
+    c.fillStyle = 'rgba(20,30,10,0.0)';
+    const st = c.createLinearGradient(-0.12, 0, 0.12, 0); st.addColorStop(0, '#9fbf6a'); st.addColorStop(0.5, '#d4e8a4'); st.addColorStop(1, '#86a85a');
+    c.beginPath(); c.moveTo(-0.1, -0.02); c.lineTo(0.1, -0.02); c.lineTo(0.14, -0.42); c.lineTo(-0.14, -0.42); c.closePath(); c.fillStyle = st; c.fill(); c.lineWidth = 0.012; c.strokeStyle = 'rgba(50,80,20,0.6)'; c.stroke();
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 0.04, -0.3); c.quadraticCurveTo(s * 0.14, -0.4, s * 0.22, -0.5); c.lineWidth = 0.05; c.strokeStyle = '#a9c878'; c.stroke(); }
+    const fl = [[0, -0.78, 0.2], [-0.2, -0.66, 0.17], [0.2, -0.66, 0.17], [-0.11, -0.86, 0.15], [0.12, -0.87, 0.15], [-0.28, -0.52, 0.12], [0.28, -0.52, 0.12], [0, -0.58, 0.16]];
+    for (const [x, y, r] of fl) {
+      const g = c.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r * 1.05); g.addColorStop(0, '#7cc04e'); g.addColorStop(0.7, '#3f8a2c'); g.addColorStop(1, '#2a5e1c');
+      c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fillStyle = g; c.fill();
+    }
+    for (let k = 0; k < 90; k++) { const a = hsh(k * 1.3) * 6.2832, rr = Math.sqrt(hsh(k * 2.7)) * 0.3, x = Math.cos(a) * rr, y = -0.72 + Math.sin(a) * rr * 0.72;
+      c.beginPath(); c.arc(x, y, 0.016 + hsh(k) * 0.012, 0, 6.2832); c.fillStyle = hsh(k * 5.1) > 0.5 ? 'rgba(160,215,110,0.7)' : 'rgba(25,60,15,0.55)'; c.fill(); }
+  });
+}
+function drawBroccoli(o) {
+  if (!MK.broc) mkNeed();
+  if (!MK.broc || o.z - 0.3 + K_CAM < NEAR + 0.2) return;
+  softShadow(o.x, o.z + 0.05, 0.4, 0.15, 0.5);
+  const spr = MK.broc, u = scaleX * persp(o.z), w = 0.72 * u, h = w * spr.cv.height / spr.cv.width, hop = 0.06 * (1 + Math.sin(time * 3 + (o.seed || 0)));
+  ctx.drawImage(spr.cv, sx(o.x, o.z) - w / 2, projY(o.z, hop) - h, w, h);
+}
+// big hair: only the curly top grows (ears, the faded sides and the neck stay as they are). The afro is baked in BROC_NST growth stages
+// at ~1.25 px per rider-sprite px (crisp when enlarged), in the rider's own hair colours (sampled from rider2-rider-body.png), and drawn
+// with its bottom on the hairline (sprite px BROC_HAIR.px / py); between two stages the nearest one is scaled a little.
+const BROC_HAIR = { px: 60, py: 31 };                               // hairline centre on the rider sprite (the curly top ends here)
+const BROC_NST = 6, BROC_Q = 1.25;
+const BROC_HAIR_COL = { base: '#1f1511', dark: ['#100603', '#170f0c', '#1d1310'], mid: ['#2a1c17', '#33221c', '#3a2a23'], hi: ['#4a352c', '#5a4236', '#40302a'] };
+const brocHairCv = [];
+function brocHairSize(g) { return { rx: 22 + 170 * g, H: 30 + 300 * g }; }   // half-width / height in sprite px; g = 1: full effect
+function brocHairStage(k) {
+  const g = (k + 1) / BROC_NST, { rx, H } = brocHairSize(g), Q = BROC_Q, R = 2.4 + 3.6 * g, pad = R * 2.5, hb = 19;   // hb: half-width of the real hairline
+  const cw = Math.ceil((2 * rx + 2 * pad) * Q), ch = Math.ceil((H + pad + 4) * Q);
+  const cv = makeCanvas(cw, ch), c = cv.getContext('2d');
+  c.setTransform(Q, 0, 0, Q, cw / 2, ch - 4 * Q);                  // origin = hairline centre, sprite px units, y up = negative
+  c.lineCap = 'round';
+  const C = BROC_HAIR_COL;
+  let n = 0; const rnd = () => hsh(k * 977 + (n++) * 1.618);
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  // silhouette: sits on the hairline with the hairline's width, swells out to rx within the lower ~22 % of the height, round on top; lumpy outline
+  const wAt = t => t < 0.22 ? hb + (rx - hb) * Math.pow(Math.sin(t / 0.22 * Math.PI / 2), 0.7) : (t < 0.5 ? rx : rx * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.5) / 0.5, 2))));
+  const lump = (t, s) => 1 + 0.05 * Math.sin(t * 23 + s * 1.3 + k) + 0.035 * Math.sin(t * 41 + s * 2.1);
+  const pts = [];
+  for (let i = 0; i <= 60; i++) { const t = i / 60; pts.push([wAt(t) * lump(t, 1) + (t > 0.97 ? 0 : 0), -t * H]); }
+  for (let i = 60; i >= 0; i--) { const t = i / 60; pts.push([-wAt(t) * lump(t, -1), -t * H]); }
+  const shape = () => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); };
+  const curl = (x, y, r) => {
+    const a0 = rnd() * 6.2832, dk = rnd();
+    c.beginPath(); c.arc(x, y, r, a0, a0 + 4.2 + rnd()); c.lineWidth = r * 0.62; c.strokeStyle = dk < 0.5 ? pick(C.dark) : pick(C.mid); c.stroke();
+    if (rnd() < 0.7) { c.beginPath(); c.arc(x - r * 0.15, y - r * 0.25, r * 0.7, 3.6, 4.9); c.lineWidth = r * 0.26; c.strokeStyle = pick(C.hi); c.stroke(); }
+  };
+  shape(); c.fillStyle = C.base; c.fill();
+  // puffy outline: clumps of coils along the edge (not along the bottom, which sits on the head)
+  for (let i = 2; i < pts.length - 2; i++) { const p = pts[i]; if (-p[1] < H * 0.06) continue;
+    for (let q = 0; q < 2; q++) { const x = p[0] + (rnd() - 0.5) * R, y = p[1] + (rnd() - 0.5) * R; c.beginPath(); c.arc(x, y, R * 0.9, 0, 6.2832); c.fillStyle = C.base; c.fill(); curl(x, y, R * (0.7 + 0.4 * rnd())); } }
+  c.save(); shape(); c.clip();
+  const N = Math.ceil(0.8 * 2 * rx * H / (R * R) * 1.1);
+  for (let i = 0; i < N; i++) { let t = rnd(); if (rnd() > wAt(t) / rx) t = rnd(); const x = (rnd() * 2 - 1) * wAt(t); curl(x, -t * H, R * (0.6 + 0.5 * rnd())); }
+  const g2 = c.createRadialGradient(-rx * 0.35, -H * 0.72, R, 0, -H * 0.5, Math.max(rx, H) * 0.9);
+  g2.addColorStop(0, 'rgba(255,220,190,0.12)'); g2.addColorStop(0.55, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,0.38)');
+  c.fillStyle = g2; c.fillRect(-rx - pad, -H - pad, 2 * rx + 2 * pad, H + 2 * pad);
+  c.restore();
+  return cv;
+}
+function brocHairJobs() { const J = []; for (let k = 0; k < BROC_NST; k++) J.push(() => { if (!brocHairCv[k]) brocHairCv[k] = brocHairStage(k); }); return J; }
+// called from drawPlayer() inside the rider's transform: top = screen y of sprite row 0 (incl. the bob), left = x of sprite column 0, rs = sprite px -> screen px
+function drawBrocHead(left, top, rs) {
+  if (!(brocK > 0)) return;
+  const g = brocK * brocK * (3 - 2 * brocK), k = Math.max(0, Math.min(BROC_NST - 1, Math.round(g * BROC_NST) - 1));
+  if (!brocHairCv[k]) brocHairCv[k] = brocHairStage(k);
+  const cv = brocHairCv[k], sc = brocHairSize(g).H / brocHairSize((k + 1) / BROC_NST).H * rs / BROC_Q;
+  const ax = left + BROC_HAIR.px * rs, ay = top + BROC_HAIR.py * rs;
+  ctx.drawImage(cv, ax - cv.width / 2 * sc, ay - (cv.height - 4 * BROC_Q) * sc, cv.width * sc, cv.height * sc);
+}
+sfx.crunch = () => { if (!mkSfxOk()) return; try { const t = actx.currentTime;   // a crunchy bite: a dull bite thump + 4 crackly high noise bursts
+  mkNoiseBurst(t, 0.07, 0.22, 'lowpass', 600, 0);
+  [0.0, 0.05, 0.11, 0.18].forEach((d, k) => mkNoiseBurst(t + d + Math.random() * 0.015, 0.045, 0.18 - k * 0.03, 'bandpass', 2600 + Math.random() * 1600, 1400));
+} catch (e) {} };
