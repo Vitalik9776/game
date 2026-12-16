@@ -33,6 +33,8 @@ function drawObstacle(o) {
     const v = (o.variant || 0) % 4;
     softShadow(o.x, o.z + 0.05, 0.42, 0.16, 0.5);
     drawSpriteAt(SPRITES[BOTTLE_SPRITES[v]], o.x, o.z, BOTTLE_ASPECT_H[v]);
+  } else if (o.type === 'pumpkin') {
+    drawPumpkin(o);                        // farmers' market (market.js)
   } else if (o.type === 'ambulance' || o.type === 'suv') {
     drawCar(o);
   } else if (o.veh) {                      // crossing vehicle at an intersection (intersection.js)
@@ -79,6 +81,7 @@ function drawPothole(o) {
   }
 }
 function drawOil(o) {
+  if (o.banana) { drawBanana(o); return; }   // farmers' market: a banana peel instead (market.js)
   if (o.z - 0.7 + K_CAM < NEAR) return;
   const pts = blobPts(o, 0.52, 0.68, 0.004, 0.16);
   fillWorld(pts, 'rgba(12,12,16,0.82)');

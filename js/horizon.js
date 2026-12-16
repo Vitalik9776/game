@@ -75,7 +75,7 @@ function hzFarCity() {
     if (xsGapRow(i)) continue;
     for (const side of [-1, 1]) {
       const id = i * 2 + (side > 0 ? 1 : 0) + 1000;
-      hzDrawFarBuilding(cityBuilding(id, z, xsGapRow(i - 1)), side, k);
+      if (envOfRow(i) === 'market') mkFarRow(i, side, z); else hzDrawFarBuilding(cityBuilding(id, z, xsGapRow(i - 1)), side, k);
       if (swTreeHere(i, side)) trees.push({ x: side * SIDE_X, z: z + period * 0.5, k });
     }
     // first row after a cross street: its frontage wall goes right behind the nearer rows

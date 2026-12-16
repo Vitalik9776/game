@@ -181,12 +181,13 @@ function xsDrawFrontage(q, detail) {
     let x = xStart, j = 0;
     while (x < XS_XMAX) {
       const id = q.m * 977 + j * 31 + (s > 0 ? 7 : 0);
-      const w = 6 + hsh(id * 3) * 4, h = 4.5 + hsh(id * 5) * 7.5;
+      const w = 6 + hsh(id * 3) * 4; let h = 4.5 + hsh(id * 5) * 7.5;
       const xa = s * x, xb = s * Math.min(x + w, XS_XMAX);
       x += w; j++;
       const sa = sx(xa, zw), sb = sx(xb, zw);
       if (Math.max(sa, sb) < -60 || Math.min(sa, sb) > W + 60) continue;
-      const col = BLD_COLORS[Math.floor(hsh(id * 17) * BLD_COLORS.length)];
+      const mk = envAtZ(distance + zw + 1) === 'market', col = mk ? MK_BACK[Math.floor(hsh(id * 17) * MK_BACK.length)] : BLD_COLORS[Math.floor(hsh(id * 17) * BLD_COLORS.length)];
+      if (mk) h = 5.2 + hsh(id * 5) * 3.6;                         // farmers' market: the corner houses are the low old-town ones (market.js)
       quad([P(xa, 0, zw), P(xa, h, zw), P(xb, h, zw), P(xb, 0, zw)], shade(col, 0.92));
       quad([P(xa, h, zw), P(xb, h, zw), P(xb, h, zw + 4), P(xa, h, zw + 4)], shade(col, 0.6));
       quad([P(xa, h - 0.2, zw), P(xa, h, zw), P(xb, h, zw), P(xb, h - 0.2, zw)], shade(col, 1.12));
