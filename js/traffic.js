@@ -15,7 +15,8 @@
 //  - at most two cars at a time, never two in one lane, never both reserved lanes plus a blocked third one.
 const CARS = {
   ambulance: { w: 1.0, L: 2.5, H: 1.3, hB: 0.72, V: 7, ws: [0.78, 1.15], tail: [0.04, 0.22] },
-  suv:       { w: 1.1, L: 2.55, H: 1.5, hB: 0.82, V: 8, ws: [0.62, 0.82], tail: [0.02, 0.07] }
+  suv:       { w: 1.1, L: 2.55, H: 1.5, hB: 0.82, V: 8, ws: [0.62, 0.82], tail: [0.02, 0.07] },
+  pumpkin:   { w: 1.1, L: 1.1, H: 1.15, hB: 0.6, V: 7 }          // farmers' market (market.js): a big rolling pumpkin instead of a car, same mechanic
 };
 const CAR_SPAWN_Z = DRAW_DIST - 1;
 const CAR_BACK_Z = -7.6;      // a car from behind waits here (behind the camera, out of view)
@@ -54,11 +55,11 @@ function carLaneClear(L) {
 function trySpawnCar() {
   const P0 = carPlan, L = P0.lane;
   if (obstacles.some(o => isCar(o) && o.lane === L) || !carLaneClear(L)) return false;
-  const back = P0.dir > 0;
-  obstacles.push({ type: P0.type, dir: P0.dir, lane: L, x: laneX(L), z: back ? CAR_BACK_Z : CAR_SPAWN_Z,
+  const back = P0.dir > 0, type = mkPumpkinZone() ? 'pumpkin' : P0.type;   // in the market the planned car comes as a pumpkin
+  obstacles.push({ type, dir: P0.dir, lane: L, x: laneX(L), z: back ? CAR_BACK_Z : CAR_SPAWN_Z,
     wait: back ? CAR_WARN : 0, hit: false, honked: back, ph: Math.random() * 6 });
-  if (back) sfx.hornBack();            // from behind: its own double honk together with the "!" warning
-  if (P0.type === 'suv') v8Play();     // V8 rev announces the SUV
+  if (back) { if (type === 'pumpkin') sfx.pumpkinBack(); else sfx.hornBack(); }   // from behind: its own double honk (pumpkin: rumble + bumps) together with the "!" warning
+  if (type === 'suv') v8Play();        // V8 rev announces the SUV
   carPlan = null;
   return true;
 }
@@ -98,7 +99,12 @@ function trafficUpdate(dt) {
     } else {
       o.z -= C.V * dt;
       // horn when the rider sits in its lane
-      if (!o.honked && o.z < 26 && o.z > 4 && Math.abs(player.x - o.x) < 0.7) { o.honked = true; sfx.horn(); }
+      if (!o.honked && o.z < 26 && o.z > 4 && Math.abs(player.x - o.x) < 0.7) { o.honked = true; if (o.type === 'pumpkin') sfx.pumpkinRoll(); else sfx.horn(); }
+    }
+    if (o.type === 'pumpkin' && !(o.wait > 0)) {                  // roll angle for the sprite frames + soft bumps while near the rider
+      o.roll = (o.roll || 0) + (o.dir > 0 ? speed + carRelSpeed() : -C.V) * dt / PUMPKIN_R;
+      o.bumpT = (o.bumpT || 0) - dt;
+      if (o.bumpT <= 0 && o.z > -6 && o.z < 30) { o.bumpT = 0.3 + Math.random() * 0.15; sfx.pumpkinBump(1 - Math.max(0, o.z) / 32); }
     }
     if (o.type === 'ambulance' && o.z < 60 && o.z > -8) siren = true;
   }

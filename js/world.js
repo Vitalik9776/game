@@ -271,6 +271,7 @@ function drawGround() {
       quad([P(lx - hw, 0.0035, z0), P(lx - hw + 0.012, 0.0035, z0), P(lx - hw + 0.012, 0.0035, z1), P(lx - hw, 0.0035, z1)], 'rgba(120,118,112,0.25)');
     }
   }
+  mkGround(zFar); // farmers' market: warm paving tint + shade of the awnings (only where the market is)
   xsGround(); // intersections: cross street carriageway, sidewalks, markings
 }
 
@@ -306,7 +307,7 @@ function drawCurbs() {
     }
   }
   // building shadow on sidewalk (soft, along building base); none where a cross street interrupts the houses
-  for (const [za, zb] of xsBuildSegs(-2.9, zFar)) for (const s of [-1, 1]) {
+  for (const [za, zb] of xsBuildSegs(-2.9, zFar).flatMap(sg => envSplit(sg[0], sg[1], 'city'))) for (const s of [-1, 1]) {
     const xb = s * (ROAD_HALF + SW_W), xs = s * (ROAD_HALF + SW_W * 0.25);
     const x1 = sx(xb, 0), x2 = sx(xs, 0);
     const g = ctx.createLinearGradient(x1, 0, x2, 0);
@@ -684,6 +685,15 @@ function drawCity() {
     const z = i * period - distance;
     if (z > zFar) break;
     if (xsGapRow(i)) continue; // cross street: no houses, trees or lamps here
+    if (envOfRow(i) === 'market') {   // farmers' market (market.js): old-town backdrop + two stalls per side and row
+      if (!MK.bunting) mkNeed();
+      for (const side of [-1, 1]) {
+        if (z + 6 < -3) continue;
+        items.push({ z: z + 6, kind: 'mb', i, side, zz: z });
+        for (let k = 0; k < 2; k++) items.push({ z: z + k * 3, kind: 'ms', st: mkStall(i, k, side), side, zz: z + k * 3 });
+      }
+      continue;
+    }
     for (const side of [-1, 1]) {
       const id = i * 2 + (side > 0 ? 1 : 0) + 1000;
       const b = cityBuilding(id, z, xsGapRow(i - 1));
@@ -695,6 +705,8 @@ function drawCity() {
   items.sort((a, c) => c.z - a.z);
   for (const it of items) {
     if (it.kind === 'b') drawBuilding(it.b, it.side);
+    else if (it.kind === 'ms') mkDrawStall(it.st, it.zz, it.side);
+    else if (it.kind === 'mb') mkBackdrop(it.i, it.side, it.zz);
     else it.fn();
   }
   // Lamps and trees are not drawn here: they stand in the sidewalk "lane" and are obstacles, so render()

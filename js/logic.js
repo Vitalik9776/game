@@ -14,6 +14,7 @@ const TYPES = {
   tree:     { low: false, h: 3.0, w: 0.44, d: 0.44 },
   ambulance: { low: false, h: 1.3, w: 1.0, d: 2.5 },   // oncoming cars (traffic.js), never in a row
   suv:       { low: false, h: 1.5, w: 1.1, d: 2.55 },
+  pumpkin:   { low: false, h: 1.15, w: 1.1, d: 1.1 },  // farmers' market: rolling pumpkin instead of a car (traffic.js / market.js)
   xamb:      { low: false, h: 1.75, w: 4.2, d: 1.7 },  // vehicles crossing at an intersection (intersection.js): w = length along x
   xsuv:      { low: false, h: 2.0, w: 3.8, d: 1.8 }
 };
@@ -23,7 +24,8 @@ const CRASH_MSG = {
   drunk: 'Zakopl jsi o štamgasta!', pothole: 'Vítej na českých silnicích!',
   lamp: 'Lampa se neuhne!', tree: 'Strom se neuhne!',
   ambulance: 'Nemáš reflexy závodníka!', xamb: 'Nemáš reflexy závodníka!',
-  suv: 'Potkal jsi hranatou legendu!', xsuv: 'Potkal jsi hranatou legendu!'
+  suv: 'Potkal jsi hranatou legendu!', xsuv: 'Potkal jsi hranatou legendu!',
+  pumpkin: 'Převálcovala tě dýně!'
 };
 function crashReason(o) {
   if (CRASH_MSG[o.type]) return CRASH_MSG[o.type];
@@ -84,7 +86,7 @@ function spawnRow() {
   prevRowDist = distance;
   for (const c of chosen) obstacles.push({ lane: c.lane, x: laneX(c.lane), z: z, type: c.type, hit: false,
       variant: Math.floor(Math.random() * BOTTLE_SPRITES.length), seed: Math.random() * 1000, flip: Math.random() < 0.5,
-      dog: Math.floor(Math.random() * 3),
+      dog: Math.floor(Math.random() * 3), banana: c.type === 'oil' && envAtZ(distance + z) === 'market',   // in the market the oil stain is a banana peel
       phWave: Math.random() * Math.PI * 2, phSway: Math.random() * Math.PI * 2 });
 
   // likes: prefer a free road lane; now and then a line on a sidewalk (only where no lamp or tree stands)
@@ -217,7 +219,7 @@ function update(dt) {
       // slippery: no crash, but the wheels slide for a while
       if (o.got || o.used) continue;
       o.used = true;
-      if (slipT <= 0) { floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: 'Olej! Klouže to!', col: '#9fd3ff' }); sfx.slip(); buzz(30); }
+      if (slipT <= 0) { floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: o.banana ? 'Slupka! Klouže to!' : 'Olej! Klouže to!', col: o.banana ? '#ffe36a' : '#9fd3ff' }); if (o.banana) sfx.peel(); else sfx.slip(); buzz(30); }
       slipT = OIL_T;
       continue;
     }
@@ -232,6 +234,7 @@ function update(dt) {
       for (let i = 0; i < 14; i++) particles.push({ x: o.x, y: 0.7, z: o.z, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: 0, life: 0.6, col: i % 2 ? '#9fe8ff' : '#ffffff' });
       continue;
     }
+    if (o.type === 'pumpkin') sfx.squash();
     gameOver(crashReason(o));
     break;
   }

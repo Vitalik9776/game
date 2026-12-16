@@ -18,6 +18,7 @@ function bakeWarmList() {
   J.push(() => xsSuvSprite(1e9), () => xsAmbSprite(1e9));
   for (const t of ['suv', 'ambulance']) for (const d of [1, -1]) J.push(() => xsVehShadowSprite(t, d));
   J.push(() => xsSuvBeamSprite(1), () => xsSuvBeamSprite(-1));
+  for (const j of mkJobs()) J.push(j);                                // farmers' market sprites (market.js): goods, figures, gate, bunting
   // rasterize the glyphs of in-game texts once: the first strokeText / fillText of a font size costs up to ~10 ms on a phone
   const glyphs = (list) => () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 8;

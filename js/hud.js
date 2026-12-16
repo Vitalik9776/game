@@ -97,6 +97,7 @@ function render() {
   for (const c of likes) list.push({ z: c.z, kind: 1, o: c });
   for (const e of energies) list.push({ z: e.z, kind: 3, o: e });
   for (const it of sidewalkItems(-3, DRAW_DIST + 10)) list.push({ z: it.z, kind: 4, o: it });
+  for (const o of mkOverhead(-8, DRAW_DIST + 10)) list.push({ z: o.z, kind: 5, o });   // market: entrance gate / bunting over the road
   list.push({ z: 0, kind: 2 });
   list.sort((a, b) => b.z - a.z);
   for (const it of list) {
@@ -104,6 +105,7 @@ function render() {
     else if (it.kind === 1) drawLike(it.o);
     else if (it.kind === 3) drawEnergy(it.o);
     else if (it.kind === 4) drawSidewalkItem(it.o);
+    else if (it.kind === 5) drawMkOverhead(it.o);
     else {
       if (invulnT > 0 && Math.floor(time * 14) % 2) ctx.globalAlpha = 0.35; // blink while the helmet protects
       drawPlayer();
