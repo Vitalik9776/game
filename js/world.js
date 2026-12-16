@@ -10,7 +10,7 @@ function nearD(x, y, z) { return camDepth(z, y) - NEAR; }
 function projW(v) {
   const x = v[0], y = v[1], z = v[2];
   const Z = Math.max(NEAR, camDepth(z, y));
-  return [vpX + (x - camLat) * scaleX * F_PROJ / Z, horizonY + (camH - y) * f * F_PROJ / Z];
+  return [vpX + (x + cvX(z) - camLat) * scaleX * F_PROJ / Z, horizonY + (camH - y) * f * F_PROJ / Z];
 }
 // pts: world vertices [x, y, z]; returns clipped world polygon (possibly empty)
 function clipNear(pts) {
@@ -28,8 +28,9 @@ function clipNear(pts) {
   return out;
 }
 function pathWorld(c, pts) {
-  const cp = clipNear(pts);
+  let cp = clipNear(pts);
   if (cp.length < 3) return false;
+  if (CV.on) cp = cvSubdiv(cp);                       // curving street: long strips follow the bend (curve.js)
   const p0 = projW(cp[0]);
   c.moveTo(p0[0], p0[1]);
   for (let i = 1; i < cp.length; i++) { const q = projW(cp[i]); c.lineTo(q[0], q[1]); }
@@ -63,10 +64,10 @@ function drawBackground() {
 
   // sun
   ctx.fillStyle = 'rgba(255,240,190,0.9)';
-  ctx.beginPath(); ctx.arc(W * 0.72, VIS_HORIZON * 0.55, Math.min(W, H) * 0.06, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(W * 0.72 + CV.sky * 0.5, VIS_HORIZON * 0.55, Math.min(W, H) * 0.06, 0, Math.PI * 2); ctx.fill();
 
   // distant skyline, scrolling slowly sideways? static with slight parallax based on player x
-  const par = -player.x * scaleX * 0.02;
+  const par = -player.x * scaleX * 0.02 + CV.sky;
   ctx.fillStyle = '#8aa4c8';
   const base = VIS_HORIZON + 2;
   const bw = Math.max(30, W / 22);
@@ -224,23 +225,25 @@ function drawGround() {
   // margin: max lateral shift (outer lane, bottom scanline) plus room for screen shake / drunk sway
   {
     const depthB = Math.max(0.5, (camH * f * F_PROJ) / (H + 0.5 - horizonY));
-    GM = Math.ceil(SIDE_X * follow * scaleX * F_PROJ / depthB) + 16;
+    GM = Math.ceil(SIDE_X * follow * scaleX * F_PROJ / depthB) + 16 + (CV.armed ? CV_GM : 0);
   }
   camLat = 0;
+  const cvOn = CV.on; CV.on = false;   // the cache is built straight; the bend is applied per scanline below
   vpX += GM; // render the cache shifted right by the margin into the wider canvas
   buildGroundCache();
   vpX -= GM;
+  CV.on = cvOn;
   camLat = savedLat;
   let ph = ((distance % GROUND_PERIOD) + GROUND_PERIOD) % GROUND_PERIOD;
   const ci = Math.round(ph / GROUND_PERIOD * PHASES) % PHASES;
   const src = groundCache[ci];
   const cw = W + 2 * GM;
-  if (Math.abs(camLat) < 1e-6) {
+  if (Math.abs(camLat) < 1e-6 && !CV.on) {
     ctx.drawImage(src, -GM, 0, cw, H);
   } else {
     for (let sy = 0; sy < H; sy++) {
       const depth = (sy + 0.5 - horizonY) > 0.5 ? (camH * f * F_PROJ) / (sy + 0.5 - horizonY) : 1e6;
-      const dx = -camLat * scaleX * F_PROJ / depth;
+      const dx = (CV.on ? cvX(depth - K_CAM) - camLat : -camLat) * scaleX * F_PROJ / depth;
       ctx.drawImage(src, 0, Math.round(sy * DPR), src.width, Math.max(1, Math.round(DPR)), dx - GM, sy, cw, 1.02);
     }
   }
@@ -310,6 +313,11 @@ function drawCurbs() {
   for (const [za, zb] of xsBuildSegs(-2.9, zFar).flatMap(sg => envSplit(sg[0], sg[1], 'city'))) for (const s of [-1, 1]) {
     const xb = s * (ROAD_HALF + SW_W), xs = s * (ROAD_HALF + SW_W * 0.25);
     const x1 = sx(xb, 0), x2 = sx(xs, 0);
+    if (CV.on) {   // the horizontal gradient cannot follow the bend: three flat strips of decreasing darkness
+      for (let q = 0; q < 3; q++) { const xa = xb + (xs - xb) * q / 3, xe = xb + (xs - xb) * (q + 1) / 3;
+        quad([P(xa, 0.123, za), P(xe, 0.123, za), P(xe, 0.123, zb), P(xa, 0.123, zb)], 'rgba(0,0,0,' + (0.24 - 0.08 * q).toFixed(2) + ')'); }
+      continue;
+    }
     const g = ctx.createLinearGradient(x1, 0, x2, 0);
     g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     quad([P(xb, 0.123, za), P(xs, 0.123, za), P(xs, 0.123, zb), P(xb, 0.123, zb)], g);
@@ -658,10 +666,12 @@ function drawTree(x, z, seed) {
   }
 }
 
+// height of a house: some roofs stay below the camera, taller houses rise above the horizon; at a blind bend (curve.js) all houses are tall
+function cityH(id) { return cvTall((id - 1000) >> 1) ? 8.8 + hsh(id * 5) * 5.5 : 4.5 + hsh(id * 5) * 7.5; }
 // one house of the street; the same id always gives the same house (also used by the far LOD in horizon.js)
 function cityBuilding(id, z, corner) {
   const len = 6.0 - 0.15 - hsh(id * 3) * 0.9;
-  const h = 4.5 + hsh(id * 5) * 7.5; // some roofs stay below the camera, taller houses rise above the horizon
+  const h = cityH(id);
   return {
     id, z: z + hsh(id * 7) * 0.3, len, h,
     depth: corner ? 5 : 3 + hsh(id * 11) * 2, // houses at a cross street are full depth so their side face reaches the frontage wall

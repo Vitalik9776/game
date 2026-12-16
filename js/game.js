@@ -21,6 +21,7 @@ let brocT = 0, brocK = 0;    // remaining time, 0..1 eased size               //
 const OIL_T = 2.5;            // seconds
 const SLIP_LANE_T = 0.55;     // s per lane change while slipping (normally LANE_CHANGE_T = 0.16)
 let slipT = 0;
+let slipBanana = false;      // the current slip comes from a banana peel (market), not an oil stain
 let invulnT = 0;              // s of invulnerability after a helmet saved the rider
 let countdown = 0;            // s left of the 3-2-1 countdown after resuming from pause
 let overShown = false, newBest = false;
@@ -43,7 +44,7 @@ function reset() {
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
-  drunkT = 0; drunkK = 0; slipT = 0; brocT = 0; brocK = 0;
+  drunkT = 0; drunkK = 0; slipT = 0; slipBanana = false; brocT = 0; brocK = 0;
   invulnT = 0; countdown = 0;
   resetRiderAnim();
 }

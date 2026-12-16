@@ -53,4 +53,4 @@ resize();
 function camDepth(z, y) { return z + K_CAM; } // horizontal distance; independent of height
 function persp(z) { return F_PROJ / Math.max(NEAR, camDepth(z, 0)); }
 function projY(z, y) { const Z = Math.max(NEAR, camDepth(z, y)); return horizonY + (camH - y) * f * F_PROJ / Z; }
-function sx(x, z) { return vpX + (x - camLat) * scaleX * F_PROJ / Math.max(NEAR, camDepth(z, 0)); }
+function sx(x, z) { return vpX + (x + cvX(z) - camLat) * scaleX * F_PROJ / Math.max(NEAR, camDepth(z, 0)); }

@@ -27,7 +27,8 @@ function drawHUDInner() {
   heartPath(18 * s + hr, 70 * s, hr * 0.55); ctx.fillStyle = '#fff'; ctx.fill();
   ctx.restore();
   text('Lajky: ' + likeCount, 18 * s + hr * 2 + 8 * s, 70 * s, 24 * s, '#ffb3d9', 'left');
-  if (save.shields > 0) text('Helma ×' + save.shields, 18 * s, 102 * s, 20 * s, '#9fe8ff', 'left');
+  drawOdometer();   // mechanical odometer of the driven metres under the likes (odometer.js)
+  if (save.shields > 0) text('Helma ×' + save.shields, 18 * s, 142 * s, 20 * s, '#9fe8ff', 'left');
 
   // battery bar: same vertical centre as the "Skóre" line, right side, left of the pause button
   // (pause button: 40 px wide, 10 px from the right edge, see #btnPause in style.css)
@@ -59,7 +60,10 @@ function drawHUDInner() {
     let row = 0;
     if (drunkT > 0) debuffBar('Opilost', '#e0b3ff', '#8e44d6', '#f0a23a', drunkT, DEBUFF_T, row++);
     if (brocT > 0) debuffBar('Brokolice', '#b6f29a', '#2f7f2a', '#9be15d', brocT, BROC_T, row++);
-    if (slipT > 0) debuffBar('Olej – klouže to', '#9fd3ff', '#1f3b5c', '#6fc3ff', slipT, OIL_T, row++);
+    if (slipT > 0) {
+      if (slipBanana) debuffBar('Banánová slupka klouže!', '#ffe36a', '#5c4b14', '#f2c94c', slipT, OIL_T, row++);
+      else debuffBar('Olej – klouže to', '#9fd3ff', '#1f3b5c', '#6fc3ff', slipT, OIL_T, row++);
+    }
   }
 }
 function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row) {
@@ -77,6 +81,7 @@ function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row) {
 }
 
 function render() {
+  curveFrame(); // curving street: offset table for this frame (curve.js)
   camLat = player.x * follow; // narrow screens: the camera follows the rider sideways (player.x is eased)
   ctx.save();
   if (shake > 0 && state === STATE.OVER) {
@@ -98,15 +103,18 @@ function render() {
   for (const c of likes) list.push({ z: c.z, kind: 1, o: c });
   for (const e of energies) list.push({ z: e.z, kind: 3, o: e });
   for (const it of sidewalkItems(-3, DRAW_DIST + 10)) list.push({ z: it.z, kind: 4, o: it });
+  if (CV.on || CV.armed) for (const it of cvSignItems(-3, DRAW_DIST + 10)) list.push({ z: it.z, kind: 6, o: it });   // blind bends: warning sign + chevron boards (curve.js)
   for (const o of mkOverhead(-8, DRAW_DIST + 10)) list.push({ z: o.z, kind: 5, o });   // market: entrance gate / bunting over the road
   list.push({ z: 0, kind: 2 });
   list.sort((a, b) => b.z - a.z);
   for (const it of list) {
-    if (it.kind === 0) drawObstacle(it.o);
-    else if (it.kind === 1) drawLike(it.o);
-    else if (it.kind === 3) drawEnergy(it.o);
-    else if (it.kind === 4) drawSidewalkItem(it.o);
-    else if (it.kind === 5) drawMkOverhead(it.o);
+    const o = it.o;
+    if (it.kind === 0) cvClip(o.x, o.z, 1.6, () => drawObstacle(o));          // cvClip: houses on the inside of a bend hide what is around the corner
+    else if (it.kind === 1) cvClip(o.x, o.z, 1.0, () => drawLike(o));
+    else if (it.kind === 3) cvClip(o.x, o.z, 1.0, () => drawEnergy(o));
+    else if (it.kind === 4) cvClip(o.x, o.z, 1.0, () => drawSidewalkItem(o));
+    else if (it.kind === 5) drawMkOverhead(o);
+    else if (it.kind === 6) cvClip(o.x, o.z, 0.9, () => cvDrawSign(o));
     else {
       if (invulnT > 0 && Math.floor(time * 14) % 2) ctx.globalAlpha = 0.35; // blink while the helmet protects
       drawPlayer();

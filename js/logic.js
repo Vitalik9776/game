@@ -143,7 +143,7 @@ function update(dt) {
   if (countdown > 0) { countdown -= dt; return; }
   if (invulnT > 0) invulnT -= dt;
 
-  speed = Math.min(maxSpeed, baseSpeed + distance / 120);
+  speed = Math.min(maxSpeed, baseSpeed + distance / 240);
   // alcohol debuff timer + eased slowdown
   if (drunkT > 0) drunkT = Math.max(0, drunkT - dt);
   {
@@ -227,8 +227,8 @@ function update(dt) {
       // slippery: no crash, but the wheels slide for a while
       if (o.got || o.used) continue;
       o.used = true;
-      if (slipT <= 0) { floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: o.banana ? 'Slupka! Klouže to!' : 'Olej! Klouže to!', col: o.banana ? '#ffe36a' : '#9fd3ff' }); if (o.banana) sfx.peel(); else sfx.slip(); buzz(30); }
-      slipT = OIL_T;
+      if (slipT <= 0) { floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: o.banana ? 'Banánová slupka klouže!' : 'Olej! Klouže to!', col: o.banana ? '#ffe36a' : '#9fd3ff' }); if (o.banana) sfx.peel(); else sfx.slip(); buzz(30); }
+      slipT = OIL_T; slipBanana = !!o.banana;
       continue;
     }
     const girl = o.type === 'woman' || o.type === 'womanDog'; // the helmet (and its grace period) never protects against a girl
