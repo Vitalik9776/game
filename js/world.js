@@ -327,6 +327,7 @@ function shade(hex, k) {
   return 'rgb(' + r + ',' + g + ',' + b + ')';
 }
 
+const WIN_LOD_PX = 6;
 function drawBuilding(b, side) {
   const sw = ROAD_HALF + SW_W;
   const xf = side * sw;
@@ -396,6 +397,12 @@ function drawBuilding(b, side) {
       const fw = 0.05;
       // outer frame / reveal
       quad([P(xin, y0 - fw, wz0 - fw), P(xin, y0 + wh + fw, wz0 - fw), P(xin, y0 + wh + fw, wz1 + fw), P(xin, y0 - fw, wz1 + fw)], '#e6e1d6');
+      // far windows (glass under WIN_LOD_PX css px tall): one flat pane - the gradient, reflection clip, mullions and sill are sub-pixel there,
+      // and drawing them for the ~500 far windows was the biggest per-frame cost of the whole scene
+      if (wh * scaleX * persp((wz0 + wz1) / 2) < WIN_LOD_PX) {
+        quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], lit ? '#f3d488' : '#4f6882');
+        continue;
+      }
       // glass
       const gg = ctx.createLinearGradient(0, projY((wz0 + wz1) / 2, y0 + wh), 0, projY((wz0 + wz1) / 2, y0));
       if (lit) { gg.addColorStop(0, '#ffe7a8'); gg.addColorStop(1, '#e8b95a'); }
