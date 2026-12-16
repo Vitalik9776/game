@@ -15,7 +15,8 @@ js/audio.js       zvukové efekty, vibrace a generovaná hudba
 js/game.js        herní proměnné, start / pauza / konec hry
 js/input.js       klávesnice a dotyková gesta
 js/logic.js       generování překážek, pohyb, kolize
-js/world.js       kreslení ulice, domů a pozadí
+js/world.js       kreslení ulice, domů a pozadí, lampy a stromy na chodnících
+js/traffic.js     auta v protisměru i zezadu (výstraha, troubení, "Hovado!")
 js/entities.js    kreslení překážek, lajků a powerbank
 js/character.js   kreslená postava jezdce (vektorově, bez obrázku)
 js/rider.js       animace jezdce (náklon, skok, pád)

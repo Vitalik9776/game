@@ -14,6 +14,10 @@ const DEBUFF_SLOW = 0.7;      // forward speed multiplier while active
 const DEBUFF_EASE = 0.45;     // s, smooth ease in/out of the slowdown
 let drunkT = 0;               // remaining debuff time (s)
 let drunkK = 0;               // 0 = normal, 1 = fully slowed (eased)
+// oil stain: lane changes are slow (the wheels slide)
+const OIL_T = 2.5;            // seconds
+const SLIP_LANE_T = 0.55;     // s per lane change while slipping (normally LANE_CHANGE_T = 0.16)
+let slipT = 0;
 let invulnT = 0;              // s of invulnerability after a helmet saved the rider
 let countdown = 0;            // s left of the 3-2-1 countdown after resuming from pause
 let overShown = false, newBest = false;
@@ -22,7 +26,7 @@ let menuK = 1;                // 1 = menu camera (world lifted above the buttons
 // ---------- Battery tuning ----------
 const BATT_DRAIN = 4.3;        // % per second, constant regardless of speed -> ~23 s for a full battery
 const ENERGY_CHARGE = 30;      // % restored by one energy pickup
-const ENERGY_EVERY = 3;        // an energy pickup after every 3rd obstacle row (5 lanes: energy can be further away)
+const ENERGY_EVERY = 3;        // an energy pickup after every 3rd obstacle row
 
 const DRAW_DIST = 70;
 const GRAV = 30, JUMP_V = 8.5; // air time ~0.57 s, peak ~1.2 – clears low barriers (h 0.55)
@@ -31,12 +35,12 @@ function reset() {
   player.lane = 0; player.x = 0; player.targetX = 0; player.moveT = 1;
   player.jumpY = 0; player.vy = 0; player.onGround = true; player.lean = 0;
   obstacles = []; likes = []; particles = []; energies = []; floats = [];
-  xsAmbReset();
+  trafficReset();
   distance = 0; likeCount = 0; score = 0;
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
-  drunkT = 0; drunkK = 0;
+  drunkT = 0; drunkK = 0; slipT = 0;
   invulnT = 0; countdown = 0;
   resetRiderAnim();
 }

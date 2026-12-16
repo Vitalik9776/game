@@ -6,7 +6,16 @@ const ctx = canvas.getContext('2d');
 // ---------- Layout ----------
 let W = 0, H = 0, DPR = 1;
 let horizonY, groundY, scaleX, vpX, camH, f;
+// Lanes: -1, 0, 1 are the three road lanes, -2 / +2 are the sidewalks (rideable, but lamps and trees stand there)
 const LANES = [-2, -1, 0, 1, 2];
+const ROAD_LANES = [-1, 0, 1];
+// Road lane centres at x = -1.4, 0, 1.4; the sidewalk "lanes" run along the middle of each sidewalk
+const LANE_W = 1.4;
+const ROAD_HALF = LANE_W * 1.5; // 3 road lanes
+const SW_W = 1.6; // sidewalk width
+const SIDE_X = ROAD_HALF + SW_W / 2; // centre of a sidewalk
+function laneX(l) { return Math.abs(l) >= 2 ? Math.sign(l) * SIDE_X : l * LANE_W; }
+function isSidewalk(l) { return Math.abs(l) >= 2; }
 
 // Chase camera: it sits behind and above the rider and looks down the street, so the horizon is in the
 // upper part of the screen, the road converges to a vanishing point and the rider rides in the lower third.
@@ -33,8 +42,8 @@ function resize() {
   camH = CAM_H;
   horizonY = VIS_HORIZON = H * HORIZON_FRAC;
   groundY = horizonY + CAM_H * u;         // screen y of the rider's wheel
-  // narrow (portrait) screens cannot show all five lanes: follow the rider just enough to keep him on screen
-  follow = Math.max(0, Math.min(0.7, 1 - (W / 2 - 0.9 * u) / (2.5 * u)));
+  // narrow (portrait) screens cannot show both sidewalks: follow the rider just enough to keep him on screen
+  follow = Math.max(0, Math.min(0.7, 1 - (W / 2 - 0.9 * u) / (SIDE_X * u)));
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
@@ -45,8 +54,3 @@ function camDepth(z, y) { return z + K_CAM; } // horizontal distance; independen
 function persp(z) { return F_PROJ / Math.max(NEAR, camDepth(z, 0)); }
 function projY(z, y) { const Z = Math.max(NEAR, camDepth(z, y)); return horizonY + (camH - y) * f * F_PROJ / Z; }
 function sx(x, z) { return vpX + (x - camLat) * scaleX * F_PROJ / Math.max(NEAR, camDepth(z, 0)); }
-// Lane centers at x = -1.25, 0, 1.25
-const LANE_W = 1.25;
-function laneX(l) { return l * LANE_W; }
-const ROAD_HALF = LANE_W * 2.5; // 5 lanes
-const SW_W = 1.5; // sidewalk width

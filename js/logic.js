@@ -1,100 +1,109 @@
 'use strict';
 
 // ---------- Spawning ----------
+// low: can be jumped over (h = height to clear); pass: never blocks (a pick-up or a slippery patch)
 const TYPES = {
-  barrier: { low: true, h: 0.55, w: 1.05, d: 0.25 },
-  woman:   { low: false, h: 1.7, w: 0.62, d: 0.4 },
-  bottle:  { low: false, h: 1.45, w: 0.56, d: 0.45 },
-  bin:     { low: false, h: 1.25, w: 0.7, d: 0.6 },
-  ambulance: { low: false, h: 1.75, w: 4.2, d: 1.7 }, // crosses the intersection sideways (see intersection.js); never in a random row
-  suv:       { low: false, h: 2.0, w: 3.8, d: 1.8 }  // black boxy SUV, alternates with the ambulance
+  drunk:    { low: true, h: 0.45, w: 1.05, d: 0.6 },   // drunk lying across the lane with his PET bottle: jump over him
+  pothole:  { low: true, h: 0.1, w: 0.95, d: 0.9 },    // hole in the asphalt: jump over it
+  oil:      { low: true, pass: true, h: 0.15, w: 1.0, d: 1.4 }, // oil stain: you can ride through, but the wheels slide
+  woman:    { low: false, h: 1.7, w: 0.62, d: 0.4 },
+  womanDog: { low: false, h: 1.7, w: 1.05, d: 0.5 },   // woman walking a dog: blocks the whole lane
+  bottle:   { low: false, pass: true, h: 1.45, w: 0.56, d: 0.45 },
+  bin:      { low: false, h: 1.25, w: 0.7, d: 0.6 },
+  lamp:     { low: false, h: 3.4, w: 0.26, d: 0.26 },  // sidewalk furniture (see sidewalkItems in world.js), never in a row
+  tree:     { low: false, h: 3.0, w: 0.44, d: 0.44 },
+  ambulance: { low: false, h: 1.3, w: 1.0, d: 2.5 },   // oncoming cars (traffic.js), never in a row
+  suv:       { low: false, h: 1.5, w: 1.1, d: 2.55 }
 };
-const TALL = ['woman', 'bottle', 'bin'];
-// Game-over text per obstacle type. A bin always says "Vyneste odpadky!" (even if it were jumpable), any other jumpable (low) obstacle
-// says "Hop!". The bottle is a pick-up, not a crash.
-const CRASH_MSG = { woman: 'Konec volným jízdám!', ambulance: 'Nemáš reflexy závodníka!', suv: 'Potkal jsi hranatou legendu!' };
+// Game-over text per obstacle type
+const CRASH_MSG = {
+  woman: 'Konec volným jízdám!', womanDog: 'On nic nedělá!', bin: 'Vyneste odpadky!',
+  drunk: 'Zakopl jsi o štamgasta!', pothole: 'Vítej na českých silnicích!',
+  lamp: 'Lampa se neuhne!', tree: 'Strom se neuhne!',
+  ambulance: 'Hovado!', suv: 'Hovado!'
+};
 function crashReason(o) {
-  if (o.type === 'bin') return 'Vyneste odpadky!';
   if (CRASH_MSG[o.type]) return CRASH_MSG[o.type];
   return TYPES[o.type] && TYPES[o.type].low ? 'Hop!' : 'Náraz!';
 }
-// 5 lanes: track which lanes were passable (empty or jumpable barrier) in the previous row,
-// and make sure the next row has a passable lane reachable from one of them without long
-// multi-lane moves. A lane change takes 0.16 s; rows are at least 13 units apart.
+const blocksLane = c => !TYPES[c.type].low && !TYPES[c.type].pass;
+// Reachability is only guaranteed on the three road lanes (the sidewalks are a bonus: lamps and trees stand there).
+// Track which road lanes were passable (empty, jumpable or slippery) in the previous row and make sure the next row has
+// a passable lane reachable from one of them. A lane change takes 0.16 s; rows are at least 13 units apart.
 let prevPassable = null;
-let prevRowZ = null;       // spawn z of previous row (in current coordinates it moves, so store distance)
 let prevRowDist = 0;
 const LANE_CHANGE_T = 0.16;
+const pickW = table => { let r = Math.random() * table.reduce((a, t) => a + t[1], 0); for (const t of table) { if ((r -= t[1]) <= 0) return t[0]; } return table[0][0]; };
+const ROAD_MIX = [['drunk', 22], ['pothole', 18], ['oil', 14], ['womanDog', 16], ['woman', 9], ['bin', 7], ['bottle', 14]];
+const MID_MIX = ROAD_MIX.filter(t => t[0] !== 'woman' && t[0] !== 'womanDog'); // women only walk at the edge of the road
+const SIDE_MIX = [['woman', 45], ['bin', 40], ['bottle', 15]];
 
 function spawnRow() {
   const z = DRAW_DIST;
-  if (xsRowBlocked(distance + z)) return; // no rows around an intersection: the ambulance (or nothing) is the only thing there
-  // difficulty grows with distance
+  if (xsRowBlocked(distance + z)) return; // no rows around an intersection
   const diff = Math.min(1, distance / 1500);
-  const r = Math.random();
-  let chosen = [];
-  const lanes = LANES;
-  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-  const nBlock = r < 0.30 ? 1 : (r < 0.70 ? 2 : (r < 0.92 - 0.0 ? 3 : 3));
-  // more blocks as difficulty rises
-  let nb = nBlock;
-  if (nb === 3 && Math.random() > 0.35 + 0.65 * diff) nb = 2;
-  if (nb === 2 && Math.random() > 0.6 + 0.4 * diff) nb = 1;
-  const shuffled = lanes.slice().sort(() => Math.random() - 0.5);
-  for (let i = 0; i < nb; i++) {
-    const l = shuffled[i];
-    const type = (r < 0.30 && i === 0) ? 'barrier' : (Math.random() < 0.25 + 0.2 * diff ? 'barrier' : TALL[Math.floor(Math.random() * 3)]);
-    chosen.push({ lane: l, type: type });
+  const chosen = [];
+  // road: one or two of the three lanes get something
+  let nb = Math.random() < 0.45 + 0.35 * diff ? 2 : 1;
+  const shuffled = ROAD_LANES.slice().sort(() => Math.random() - 0.5);
+  const keeps = carKeep();                        // lanes reserved for cars (traffic.js): nothing goes there
+  const open = shuffled.filter(l => !keeps.includes(l));
+  nb = Math.min(nb, open.length - 1);             // always leave one open lane passable
+  for (let i = 0; i < nb; i++) chosen.push({ lane: open[i], type: pickW(open[i] === 0 ? MID_MIX : ROAD_MIX) });
+  // sidewalks: pedestrians and bins belong here, but never right at a lamp or a tree
+  for (const l of [-2, 2]) {
+    if (Math.random() > 0.3 + 0.25 * diff) continue;
+    if (swBlocked(Math.sign(l), z, 2.2)) continue;
+    chosen.push({ lane: l, type: pickW(SIDE_MIX) });
   }
 
   // Reachability: how many lane changes fit between the previous row and this one
   let maxShift = 2;
   if (prevPassable) {
-    const gapZ = DRAW_DIST + (distance - prevRowDist); // previous row's current z = DRAW_DIST - travelled
+    const gapZ = DRAW_DIST + (distance - prevRowDist);
     const tAvail = Math.max(0, gapZ - 1.0) / Math.max(1, speed);
-    maxShift = Math.max(1, Math.min(3, Math.floor((tAvail - 0.05) / LANE_CHANGE_T)));
+    maxShift = Math.max(1, Math.min(2, Math.floor((tAvail - 0.05) / LANE_CHANGE_T)));
   }
-  const blocks = c => !TYPES[c.type].low && c.type !== 'bottle';
-  const passable = () => lanes.filter(l => !chosen.some(c => c.lane === l && blocks(c)));
-  const reachable = (pp) => passable().some(l => pp.some(q => Math.abs(l - q) <= maxShift));
+  const passable = () => ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l && blocksLane(c)));
+  const reachable = pp => passable().some(l => pp.some(q => Math.abs(l - q) <= maxShift));
   if (prevPassable) {
     let guard = 0;
-    while (!reachable(prevPassable) && chosen.length && guard++ < 10) {
-      // remove the tall obstacle closest to the previous passable lanes
-      const tall = chosen.filter(blocks);
+    while (!reachable(prevPassable) && guard++ < 10) {
+      const tall = chosen.filter(c => blocksLane(c) && !isSidewalk(c.lane));
       if (!tall.length) break;
       tall.sort((a, c) => Math.min(...prevPassable.map(q => Math.abs(a.lane - q))) - Math.min(...prevPassable.map(q => Math.abs(c.lane - q))));
       chosen.splice(chosen.indexOf(tall[0]), 1);
     }
   }
-  // Safety: never block all lanes with tall obstacles; keep at least one lane completely free.
-  while (new Set(chosen.filter(blocks).map(c => c.lane)).size >= lanes.length) chosen.pop();
+  // Safety: never block all road lanes
+  while (!passable().length) chosen.splice(chosen.findIndex(c => blocksLane(c) && !isSidewalk(c.lane)), 1);
   prevPassable = passable();
   prevRowDist = distance;
   for (const c of chosen) obstacles.push({ lane: c.lane, x: laneX(c.lane), z: z, type: c.type, hit: false,
-      hair: ['#5a3420', '#1f1a17', '#b5651d', '#8a5a2b'][Math.floor(Math.random() * 4)],
-      dress: ['#d6336c', '#7b4fd6', '#2f8fd6', '#e07b39', '#3aa76d'][Math.floor(Math.random() * 5)],
-      variant: Math.floor(Math.random() * BOTTLE_SPRITES.length),
+      variant: Math.floor(Math.random() * BOTTLE_SPRITES.length), seed: Math.random() * 1000, flip: Math.random() < 0.5,
+      dog: Math.floor(Math.random() * 3),
       phWave: Math.random() * Math.PI * 2, phSway: Math.random() * Math.PI * 2 });
 
-  // likes: prefer a free lane in this row
+  // likes: prefer a free road lane; now and then a line on a sidewalk (only where no lamp or tree stands)
   if (Math.random() < 0.75) {
-    const free = lanes.filter(l => !chosen.some(c => c.lane === l));
-    const l = free.length ? free[Math.floor(Math.random() * free.length)] : lanes[Math.floor(Math.random() * lanes.length)];
     const n = 3 + Math.floor(Math.random() * 3);
     const startZ = z - 4 - n * 1.6;
+    const midZ = startZ - (n - 1) * 0.8;
+    const sideOk = [-2, 2].filter(l => !chosen.some(c => c.lane === l) && !swBlocked(Math.sign(l), midZ, (n - 1) * 0.8 + 1.2));
+    const free = ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l));
+    let l;
+    if (sideOk.length && Math.random() < 0.25) l = sideOk[Math.floor(Math.random() * sideOk.length)];
+    else l = free.length ? free[Math.floor(Math.random() * free.length)] : ROAD_LANES[Math.floor(Math.random() * 3)];
     for (let i = 0; i < n; i++) likes.push({ lane: l, x: laneX(l), z: startZ - i * 1.6, got: false, t: Math.random() * 6 });
   }
 
-  // energy: every ENERGY_EVERY-th row, placed in a lane that is free in this row
-  // (and free in the previous row), between the like lines / rows so it is always reachable.
+  // energy: every ENERGY_EVERY-th row, in a road lane that is free in this row (and in the previous one)
   rowCount++;
   if (rowCount % ENERGY_EVERY === 0) {
-    const free = lanes.filter(l => !chosen.some(c => c.lane === l) && !obstacles.some(o => o.lane === l && o.z < z - 0.5 && o.z > z - 13));
-    const pool = free.length ? free : lanes.filter(l => !chosen.some(c => c.lane === l));
+    const free = ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l) && !obstacles.some(o => o.lane === l && o.z < z - 0.5 && o.z > z - 13));
+    const pool = free.length ? free : ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l && blocksLane(c)));
     const l = pool[Math.floor(Math.random() * pool.length)];
     const ez = z - 7.5;
-    // remove likes too close to the energy in the same lane so the pickup is readable
     likes = likes.filter(c => !(c.lane === l && Math.abs(c.z - ez) < 1.2));
     energies.push({ lane: l, x: laneX(l), z: ez, got: false, t: Math.random() * 6 });
   }
@@ -140,9 +149,11 @@ function update(dt) {
   distance += dz * 1.0;
   score = Math.floor(distance) + likeCount * 10;
 
+  // oil on the tyres: lane changes are slow and wobbly for a while
+  if (slipT > 0) slipT = Math.max(0, slipT - dt);
   // lane movement (smooth)
   if (player.moveT < 1) {
-    player.moveT = Math.min(1, player.moveT + dt / 0.16);
+    player.moveT = Math.min(1, player.moveT + dt / (slipT > 0 ? SLIP_LANE_T : LANE_CHANGE_T));
     const t = player.moveT, e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
     player.x = player.fromX + (player.targetX - player.fromX) * e;
     if (player.moveT >= 1) player.lean = 0;
@@ -169,15 +180,15 @@ function update(dt) {
   }
 
   for (const o of obstacles) o.z -= dz;
-  xsAmbUpdate(dt); // ambulance on the cross street: spawn / move
+  trafficUpdate(dt); // oncoming cars: spawn / move
   for (const c of likes) { c.z -= dz; c.t += dt * 6; }
   for (const e of energies) { e.z -= dz; e.t += dt * 4; }
   for (const ft of floats) { ft.life -= dt; ft.y += dt * 0.9; }
   floats = floats.filter(ft => ft.life > 0);
 
-  // collisions
-  const pz = 0; // player at z = 0
-  for (const o of obstacles) {
+  // collisions (obstacles + lamps and trees standing in the sidewalk lanes)
+  const near = Math.abs(player.x) > ROAD_HALF - 0.5 ? sidewalkItems(-1.5, 1.5) : [];
+  for (const o of obstacles.concat(near)) {
     const t = TYPES[o.type];
     // tight hitbox: object footprint (depth t.d around o.z) vs. rider footprint (~0.6 deep, ~0.36 wide)
     if (o.z - t.d / 2 > 0.3 || o.z + t.d / 2 < -0.3) continue;
@@ -194,7 +205,15 @@ function update(dt) {
       continue;
     }
     if (t.low && player.jumpY > t.h + 0.05) continue;
-    const girl = o.type === 'woman';                       // the helmet (and its grace period) never protects against a girl
+    if (o.type === 'oil') {
+      // slippery: no crash, but the wheels slide for a while
+      if (o.got || o.used) continue;
+      o.used = true;
+      if (slipT <= 0) { floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: 'Olej! Klouže to!', col: '#9fd3ff' }); sfx.slip(); buzz(30); }
+      slipT = OIL_T;
+      continue;
+    }
+    const girl = o.type === 'woman' || o.type === 'womanDog'; // the helmet (and its grace period) never protects against a girl
     if (invulnT > 0 && !girl) continue;
     if (save.shields > 0 && !girl) {
       // helmet: survive one crash, knock the obstacle away
@@ -205,6 +224,7 @@ function update(dt) {
       for (let i = 0; i < 14; i++) particles.push({ x: o.x, y: 0.7, z: o.z, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: 0, life: 0.6, col: i % 2 ? '#9fe8ff' : '#ffffff' });
       continue;
     }
+    if (isCar(o)) floats.push({ x: o.x, y: 1.6, z: 0, life: 1.2, text: 'Hovado!', col: '#ff8a7a' });
     gameOver(crashReason(o));
     break;
   }
@@ -230,6 +250,6 @@ function update(dt) {
   }
   energies = energies.filter(e => e.z > -2.2 && !e.got);
 
-  obstacles = obstacles.filter(o => o.z > -2.5 && !o.got);
+  obstacles = obstacles.filter(o => (o.z > -2.5 || (o.dir > 0 && o.z > -9)) && !o.got); // a car from behind waits at z < 0
   likes = likes.filter(c => c.z > -2.2 && !c.got);
 }

@@ -121,7 +121,12 @@ function r2deformRider(d) {
 function drawPlayer() {
   const z = 0, p = persp(z);
   const u = scaleX * p, uy = f * p; // pixels per world unit at the player's depth (horizontal / vertical)
-  const groundPix = projY(z, 0), cx = sx(player.x, z);
+  // on a sidewalk the rider rides on the raised paving (kerb 0.12 high)
+  const curb = 0.12 * Math.max(0, Math.min(1, (Math.abs(player.x) - ROAD_HALF + 0.15) / 0.3));
+  const groundPix = projY(z, curb);
+  // oil: the back wheel slides from side to side
+  const slip = slipT > 0 && state === STATE.PLAY ? Math.min(1, slipT / 0.4) : 0;
+  const cx = sx(player.x + slip * Math.sin(time * 11) * 0.1, z);
   const c = anim.crash;
   const jy = player.jumpY + (c ? c.y : 0);
 
@@ -163,7 +168,7 @@ function drawPlayer() {
       ctx.rotate(c.dir * e * 0.1); sy *= 1 - 0.07 * e;   // out of battery: slump
     }
   } else {
-    ctx.rotate(anim.lean * 0.5);
+    ctx.rotate(anim.lean * 0.5 + slip * Math.sin(time * 11 + 0.8) * 0.12);
   }
   ctx.scale(sxk, sy);
   if (r2ready(img) && r2ready(R2.body) && r2ready(R2.arm)) {

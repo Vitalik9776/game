@@ -19,21 +19,201 @@ function drawBox(cx, z, w, d, h, y0, cols) {
 
 function drawObstacle(o) {
   const t = TYPES[o.type];
-  if (o.type === 'barrier') {
-    softShadow(o.x, o.z + 0.1, 0.75, 0.22, 0.45);
-    drawSpriteAt(SPRITES.barrier, o.x, o.z, 0.72);
+  if (o.type === 'drunk') {
+    drawDrunk(o);
+  } else if (o.type === 'pothole') {
+    drawPothole(o);
+  } else if (o.type === 'oil') {
+    drawOil(o);
   } else if (o.type === 'woman') {
     drawWomanSprite(o);
+  } else if (o.type === 'womanDog') {
+    drawWomanDog(o);
   } else if (o.type === 'bottle') {
     const v = (o.variant || 0) % 4;
     softShadow(o.x, o.z + 0.05, 0.42, 0.16, 0.5);
     drawSpriteAt(SPRITES[BOTTLE_SPRITES[v]], o.x, o.z, BOTTLE_ASPECT_H[v]);
   } else if (o.type === 'ambulance' || o.type === 'suv') {
-    xsDrawVehicle(o);
+    drawCar(o);
   } else if (o.type === 'bin') {
     softShadow(o.x, o.z + 0.1, 0.62, 0.22, 0.5);
     drawSpriteAt(SPRITES.bin, o.x, o.z, 1.35);
   }
+}
+
+// ---------- ground patches: pothole and oil stain ----------
+// an irregular blob on the road, seeded per obstacle so it keeps its shape
+function blobPts(o, rx, rz, y, irr) {
+  const pts = [], s = o.seed || 0;
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2;
+    const k = 1 + irr * (0.6 * Math.sin(3 * a + s) + 0.4 * Math.sin(5 * a + s * 1.7));
+    pts.push(P(o.x + Math.cos(a) * rx * k, y, o.z + Math.sin(a) * rz * k));
+  }
+  return pts;
+}
+function fillWorld(pts, fill) { ctx.beginPath(); if (pathWorld(ctx, pts)) { ctx.fillStyle = fill; ctx.fill(); return true; } return false; }
+function drawPothole(o) {
+  if (o.z - 0.5 + K_CAM < NEAR) return;
+  fillWorld(blobPts(o, 0.5, 0.42, 0.004, 0.12), '#6d6c69');                  // broken, lighter rim
+  fillWorld(blobPts(o, 0.42, 0.34, 0.005, 0.14), '#1d1c1b');                 // the hole
+  // inner shadow: the far wall is lit, the near one is dark
+  ctx.save(); ctx.beginPath();
+  if (pathWorld(ctx, blobPts(o, 0.42, 0.34, 0.005, 0.14))) {
+    ctx.clip();
+    const yA = projY(o.z + 0.34, 0), yB = projY(o.z - 0.34, 0);
+    const g = ctx.createLinearGradient(0, yA, 0, yB);
+    g.addColorStop(0, 'rgba(120,116,108,0.9)'); g.addColorStop(0.35, 'rgba(40,38,36,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(sx(o.x - 0.6, o.z), yA - 2, sx(o.x + 0.6, o.z) - sx(o.x - 0.6, o.z), yB - yA + 4);
+    fillWorld(blobPts({ x: o.x + 0.05, z: o.z - 0.06, seed: o.seed + 2 }, 0.18, 0.1, 0.006, 0.2), 'rgba(70,80,90,0.55)'); // puddle at the bottom
+  }
+  ctx.restore();
+  // cracks running out of the hole
+  ctx.strokeStyle = 'rgba(20,20,22,0.55)'; ctx.lineWidth = Math.max(1, 0.015 * scaleX * persp(o.z));
+  for (let k = 0; k < 4; k++) {
+    const a = (o.seed || 0) + k * 1.7, x1 = o.x + Math.cos(a) * 0.45, z1 = o.z + Math.sin(a) * 0.36, x2 = o.x + Math.cos(a + 0.2) * 0.75, z2 = o.z + Math.sin(a + 0.2) * 0.55;
+    if (Math.min(z1, z2) + K_CAM < NEAR) continue;
+    ctx.beginPath(); ctx.moveTo(sx(x1, z1), projY(z1, 0.004)); ctx.lineTo(sx(x2, z2), projY(z2, 0.004)); ctx.stroke();
+  }
+}
+function drawOil(o) {
+  if (o.z - 0.7 + K_CAM < NEAR) return;
+  const pts = blobPts(o, 0.52, 0.68, 0.004, 0.16);
+  fillWorld(pts, 'rgba(12,12,16,0.82)');
+  ctx.save(); ctx.beginPath();
+  if (pathWorld(ctx, pts)) {
+    ctx.clip();
+    // rainbow sheen + a sky highlight
+    const xl = sx(o.x - 0.6, o.z), xr = sx(o.x + 0.6, o.z), yt = projY(o.z + 0.7, 0), yb = projY(o.z - 0.7, 0);
+    const g = ctx.createLinearGradient(xl, yt, xr, yb);
+    g.addColorStop(0, 'rgba(80,60,200,0.0)'); g.addColorStop(0.35, 'rgba(70,170,255,0.11)'); g.addColorStop(0.5, 'rgba(90,230,140,0.09)');
+    g.addColorStop(0.62, 'rgba(255,220,80,0.08)'); g.addColorStop(0.75, 'rgba(255,80,170,0.1)'); g.addColorStop(1, 'rgba(80,60,200,0.0)');
+    ctx.fillStyle = g; ctx.fillRect(xl, yt, xr - xl, yb - yt);
+    fillWorld(blobPts({ x: o.x - 0.12, z: o.z + 0.15, seed: (o.seed || 0) + 5 }, 0.16, 0.24, 0.005, 0.2), 'rgba(220,235,255,0.18)');
+  }
+  ctx.restore();
+}
+
+// ---------- a drunk lying across the lane, sleeping it off with a big brown PET bottle of beer (generic, no label text) ----------
+// Drawn in 2D at the obstacle's depth (1 unit = 1 world unit): limbs are thick round strokes with a dark outline, the body
+// and the head have soft gradients; the belly rises and falls as he snores, Zzz float up.
+function drawDrunk(o) {
+  if (o.z - 0.3 + K_CAM < NEAR) return;
+  const u = scaleX * persp(o.z), cx = sx(o.x, o.z), gy = projY(o.z, 0);
+  const t = time + (o.seed || 0), br = Math.sin(t * 2.2) * 0.012;     // breathing
+  softShadow(o.x, o.z, 0.75, 0.24, 0.5);
+  ctx.save();
+  ctx.translate(cx, gy); ctx.scale(u, u);
+  if (o.flip) ctx.scale(-1, 1);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const OUT = '#2a1f2e';
+  const limb = (pts, w, fill) => {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.strokeStyle = OUT; ctx.lineWidth = w + 0.035; ctx.stroke(); ctx.strokeStyle = fill; ctx.lineWidth = w; ctx.stroke();
+  };
+  const ell = (x, y, rx, ry, rot, fill, line) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
+    if (line !== false) { ctx.lineWidth = 0.022; ctx.strokeStyle = OUT; ctx.stroke(); } };
+  const vg = (y0, y1, c0, c1) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, c0); g.addColorStop(1, c1); return g; };
+  // spilled beer
+  ell(0.2, -0.005, 0.3, 0.045, 0, 'rgba(214,150,40,0.45)', false);
+  ell(0.16, -0.01, 0.12, 0.018, 0, 'rgba(255,230,150,0.35)', false);
+  // far leg: knee up (jeans, a bit darker)
+  limb([[-0.06, -0.13], [-0.27, -0.36], [-0.5, -0.12]], 0.13, '#34507a');
+  ell(-0.56, -0.1, 0.09, 0.05, -0.2, '#e6e6e6'); ell(-0.56, -0.07, 0.09, 0.02, -0.2, '#6b6b6b');   // sneaker
+  // near leg straight
+  limb([[-0.04, -0.09], [-0.3, -0.08], [-0.58, -0.07]], 0.14, '#46699c');
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 0.025; ctx.beginPath(); ctx.moveTo(-0.08, -0.12); ctx.lineTo(-0.5, -0.11); ctx.stroke();
+  ell(-0.66, -0.07, 0.1, 0.055, 0.1, '#ececec'); ctx.fillStyle = '#666'; ctx.fillRect(-0.76, -0.035, 0.2, 0.02);
+  // body: open tracksuit jacket over a stained vest, belly up
+  ctx.beginPath(); ctx.moveTo(-0.1, -0.02); ctx.quadraticCurveTo(-0.14, -0.2, 0.02, -0.25 - br); ctx.quadraticCurveTo(0.2, -0.3 - br, 0.34, -0.22);
+  ctx.quadraticCurveTo(0.38, -0.08, 0.3, -0.02); ctx.closePath();
+  ctx.fillStyle = vg(-0.3, 0, '#3f7fc0', '#244f82'); ctx.fill(); ctx.lineWidth = 0.022; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0.1, -0.2 - br, 0.15, 0.1 + br, 0, Math.PI, 0); ctx.fillStyle = vg(-0.32, -0.12, '#f5f1e6', '#d8d2c2'); ctx.fill(); // vest
+  ctx.lineWidth = 0.018; ctx.strokeStyle = OUT; ctx.stroke();
+  ell(0.14, -0.24 - br, 0.04, 0.022, 0.4, 'rgba(170,120,50,0.45)', false);                                          // beer stain
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.014;                                                               // white piping
+  ctx.beginPath(); ctx.moveTo(-0.08, -0.06); ctx.quadraticCurveTo(0.1, -0.05, 0.32, -0.05); ctx.stroke();
+  // belt
+  ctx.fillStyle = '#3b2a1e'; ctx.fillRect(-0.12, -0.15, 0.05, 0.13);
+  // far arm flung up beside the head
+  limb([[0.3, -0.2], [0.36, -0.38], [0.5, -0.44]], 0.085, '#3577b8');
+  ell(0.54, -0.45, 0.045, 0.04, 0, '#e3b08a');
+  // the bottle lying on his belly, tilted, beer sloshing inside
+  ctx.save(); ctx.translate(0.06, -0.33 - br); ctx.rotate(-0.25 + Math.sin(t * 1.1) * 0.04);
+  ctx.beginPath(); ctx.moveTo(-0.17, -0.055); ctx.lineTo(0.1, -0.055); ctx.quadraticCurveTo(0.15, -0.05, 0.17, -0.022); ctx.lineTo(0.22, -0.022);
+  ctx.lineTo(0.22, 0.022); ctx.lineTo(0.17, 0.022); ctx.quadraticCurveTo(0.15, 0.05, 0.1, 0.055); ctx.lineTo(-0.17, 0.055); ctx.closePath();
+  ctx.fillStyle = vg(-0.055, 0.055, '#a05a1c', '#5e2f0a'); ctx.fill(); ctx.lineWidth = 0.018; ctx.strokeStyle = '#2a1405'; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,190,80,0.35)'; ctx.fillRect(-0.16, 0.0, 0.24, 0.05);                    // beer level
+  ctx.fillStyle = '#e8c66a'; ctx.fillRect(-0.1, -0.055, 0.1, 0.11);                                   // plain label
+  ctx.fillStyle = '#b8352a'; ctx.fillRect(-0.1, -0.012, 0.1, 0.024);
+  ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(-0.15, -0.042, 0.24, 0.012);                  // highlight
+  ctx.fillStyle = '#d23b2a'; ctx.fillRect(0.22, -0.028, 0.035, 0.056);                                // cap
+  ctx.restore();
+  // near arm hugging the bottle
+  limb([[0.28, -0.12], [0.18, -0.2 - br], [0.02, -0.3 - br]], 0.09, '#3f86c8');
+  ell(0.0, -0.31 - br, 0.045, 0.04, 0, '#e3b08a');
+  // head: round, balding, stubble, red nose, open snoring mouth
+  ctx.beginPath(); ctx.arc(0.45, -0.15, 0.115, 0, Math.PI * 2);
+  const hg = ctx.createRadialGradient(0.42, -0.19, 0.02, 0.45, -0.15, 0.12); hg.addColorStop(0, '#f2c6a2'); hg.addColorStop(1, '#d79a72');
+  ctx.fillStyle = hg; ctx.fill(); ctx.lineWidth = 0.022; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(0.45, -0.15, 0.115, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = 'rgba(80,66,60,0.45)'; ctx.beginPath(); ctx.ellipse(0.47, -0.07, 0.11, 0.06, 0, 0, Math.PI * 2); ctx.fill();   // stubble
+  ctx.fillStyle = '#5b4a40'; ctx.beginPath(); ctx.ellipse(0.36, -0.2, 0.05, 0.08, 0.3, 0, Math.PI * 2); ctx.fill();             // hair at the back
+  ctx.restore();
+  ell(0.41, -0.15, 0.03, 0.035, 0, '#d48f68');                                                                                   // ear
+  ell(0.56, -0.16, 0.035, 0.03, 0, '#e0584a');                                                                                   // red nose
+  ctx.fillStyle = '#5a1f1f'; ctx.beginPath(); ctx.ellipse(0.53, -0.09, 0.025, 0.012 + 0.008 * (0.5 + 0.5 * Math.sin(t * 2.2)), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = OUT; ctx.lineWidth = 0.014;
+  ctx.beginPath(); ctx.arc(0.5, -0.2, 0.022, 0.2, Math.PI - 0.2); ctx.stroke();                                                  // closed eye
+  ctx.beginPath(); ctx.moveTo(0.47, -0.245); ctx.lineTo(0.53, -0.235); ctx.stroke();                                              // brow
+  // flat cap fallen next to him
+  ell(0.7, -0.035, 0.1, 0.035, 0.1, '#5a5f52'); ell(0.77, -0.025, 0.05, 0.018, 0.1, '#43473d');
+  // Zzz
+  if (o.flip) ctx.scale(-1, 1);
+  const zx = o.flip ? -0.5 : 0.5;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 0.025; ctx.strokeStyle = 'rgba(27,18,51,0.7)'; ctx.fillStyle = '#ffffff';
+  for (let k = 0; k < 3; k++) {
+    const p = (t * 0.5 + k / 3) % 1;
+    ctx.globalAlpha = Math.sin(p * Math.PI);
+    ctx.font = '800 ' + (0.1 + 0.08 * p).toFixed(3) + 'px ' + FONT;
+    const X = zx + (o.flip ? -1 : 1) * p * 0.2, Y = -0.32 - p * 0.45;
+    ctx.strokeText('Z', X, Y); ctx.fillText('Z', X, Y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// ---------- woman walking a small dog on a lead ----------
+const DOG_COLS = [['#8a5a2b', '#6b431e'], ['#2b2523', '#151211'], ['#d9c4a0', '#b39a72']];
+function drawWomanDog(o) {
+  const ox = o.x;
+  o.x = ox - 0.22; drawWomanSprite(o); o.x = ox;
+  if (o.z + K_CAM < NEAR + 0.3) return;
+  const u = scaleX * persp(o.z), dx = sx(ox + 0.32, o.z), gy = projY(o.z, 0);
+  const [c1, c2] = DOG_COLS[o.dog || 0], t = time + (o.phWave || 0);
+  softShadow(ox + 0.32, o.z, 0.26, 0.1, 0.4);
+  // lead from her hand to the collar
+  const hx = sx(ox - 0.05, o.z), hy = projY(o.z, 0.85);
+  const kx = dx - 0.1 * u, ky = gy - 0.33 * u;
+  ctx.strokeStyle = '#c0392b'; ctx.lineWidth = Math.max(1, 0.018 * u);
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + kx) / 2, Math.max(hy, ky) + 0.12 * u, kx, ky); ctx.stroke();
+  ctx.save(); ctx.translate(dx, gy); ctx.scale(u, u);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const step = Math.sin(t * 9) * 0.03;
+  ctx.fillStyle = c2;                                            // legs
+  for (const [lx, ph] of [[-0.14, 1], [-0.08, -1], [0.08, -1], [0.14, 1]]) ctx.fillRect(lx - 0.02 + ph * step, -0.17, 0.04, 0.17);
+  ctx.strokeStyle = c1; ctx.lineWidth = 0.035;                   // wagging tail
+  ctx.beginPath(); ctx.moveTo(0.17, -0.24); ctx.quadraticCurveTo(0.26, -0.3, 0.25 + Math.sin(t * 14) * 0.06, -0.4); ctx.stroke();
+  ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(0, -0.23, 0.2, 0.09, 0, 0, Math.PI * 2); ctx.fill();   // body
+  ctx.beginPath(); ctx.arc(-0.2, -0.33, 0.085, 0, Math.PI * 2); ctx.fill();                                // head
+  ctx.beginPath(); ctx.ellipse(-0.28, -0.31, 0.06, 0.04, 0.2, 0, Math.PI * 2); ctx.fill();                  // snout
+  ctx.fillStyle = c2; ctx.beginPath(); ctx.ellipse(-0.16, -0.36, 0.035, 0.07, 0.4, 0, Math.PI * 2); ctx.fill(); // ear
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-0.33, -0.32, 0.018, 0, Math.PI * 2); ctx.fill();          // nose
+  ctx.beginPath(); ctx.arc(-0.22, -0.35, 0.013, 0, Math.PI * 2); ctx.fill();                                 // eye
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(-0.14, -0.33, 0.03, 0.1);                                          // collar
+  ctx.restore();
+  // now and then a bark
+  if (o.z < 30 && (t % 2.2) < 0.55) text('Haf!', dx - 0.35 * u, gy - 0.62 * u, Math.max(9, 0.2 * u), '#fff');
 }
 
 function heartPath(cx, cy, size) {

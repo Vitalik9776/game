@@ -27,6 +27,13 @@ const sfx = {
   drunk: () => beep(520, 0.4, 'triangle', 0.09, 170),
   crash: () => beep(170, 0.45, 'sawtooth', 0.12, 40),
   shield: () => beep(240, 0.3, 'square', 0.07, 900),
+  horn: () => { beep(392, 0.38, 'square', 0.045); beep(494, 0.38, 'square', 0.035); },
+  // car from behind: a deeper, harsher double honk (short + long), so it is told apart from the oncoming horn by ear
+  hornBack: () => {
+    const two = (f, len) => { beep(f, len, 'sawtooth', 0.05); beep(f * 1.26, len, 'sawtooth', 0.035); };
+    two(233, 0.16); setTimeout(() => two(233, 0.5), 230);
+  },
+  slip: () => beep(1400, 0.35, 'sawtooth', 0.025, 600),
   ui: () => beep(660, 0.05, 'square', 0.035),
   buy: () => beep(520, 0.22, 'triangle', 0.09, 1040)
 };

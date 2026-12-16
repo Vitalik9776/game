@@ -199,9 +199,9 @@ function buildGroundCache() {
     // cache is GM px wider than the screen on each side, so a laterally shifted blit still covers both edges
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     const ph = GROUND_PERIOD * i / PHASES;
-    drawGroundImage(c, paveTex, -swOuter, -ROAD_HALF, -3, zFar, 0.12, 1, 1.5, ph, 1);
-    drawGroundImage(c, paveTex, ROAD_HALF, swOuter, -3, zFar, 0.12, 1, 1.5, ph, 1);
-    drawGroundImage(c, asphaltTex, -ROAD_HALF, ROAD_HALF, -3, zFar, 0, 3, 2.5, ph, 1);
+    drawGroundImage(c, paveTex, -swOuter, -ROAD_HALF, -3, zFar, 0.12, SW_W / 1.5, 1.5, ph, 1);
+    drawGroundImage(c, paveTex, ROAD_HALF, swOuter, -3, zFar, 0.12, SW_W / 1.5, 1.5, ph, 1);
+    drawGroundImage(c, asphaltTex, -ROAD_HALF, ROAD_HALF, -3, zFar, 0, 2 * ROAD_HALF / 2.083, 2.5, ph, 1);
     hzGroundFar(c, zFar);
     groundCache.push(cv);
   }
@@ -224,7 +224,7 @@ function drawGround() {
   // margin: max lateral shift (outer lane, bottom scanline) plus room for screen shake / drunk sway
   {
     const depthB = Math.max(0.5, (camH * f * F_PROJ) / (H + 0.5 - horizonY));
-    GM = Math.ceil(2.5 * follow * scaleX * F_PROJ / depthB) + 16;
+    GM = Math.ceil(SIDE_X * follow * scaleX * F_PROJ / depthB) + 16;
   }
   camLat = 0;
   vpX += GM; // render the cache shifted right by the margin into the wider canvas
@@ -251,7 +251,7 @@ function drawGround() {
     quad([P(xa, 0.002, -3), P(xb, 0.002, -3), P(xb, 0.002, zFar), P(xa, 0.002, zFar)], 'rgba(20,18,16,0.16)');
   }
   // faint tyre wear tracks in lanes
-  for (const l of [-2, -1, 0, 1, 2]) {
+  for (const l of ROAD_LANES) {
     for (const k of [-0.32, 0.32]) {
       const cx = laneX(l) + k;
       quad([P(cx - 0.09, 0.002, -3), P(cx + 0.09, 0.002, -3), P(cx + 0.09, 0.002, zFar), P(cx - 0.09, 0.002, zFar)], 'rgba(15,15,17,0.07)');
@@ -259,7 +259,7 @@ function drawGround() {
   }
 
   // lane divider dashed lines: faded paint
-  for (const lx of [-1.5 * LANE_W, -LANE_W / 2, LANE_W / 2, 1.5 * LANE_W]) {
+  for (const lx of [-LANE_W / 2, LANE_W / 2]) {
     const dl = 1.6, gap = 1.6;
     const o = distance % (dl + gap);
     for (let z = -o - dl - gap; z < zDash; z += dl + gap) {
@@ -673,7 +673,6 @@ function drawCity() {
   const period = 6.0;
   const first = Math.floor((distance - 4) / period);
   const items = [];
-  const walk = []; // sidewalk objects (trees, lamps): drawn after all buildings, see below
   for (let i = first; ; i++) {
     const z = i * period - distance;
     if (z > zFar) break;
@@ -683,11 +682,6 @@ function drawCity() {
       const b = cityBuilding(id, z, xsGapRow(i - 1));
       if (b.z + b.len < -3) continue;
       items.push({ z: b.z, kind: 'b', b, side });
-      const k = Math.floor(hsh(id * 41) * 3);
-      const px = side * (ROAD_HALF + SW_W * 0.55);
-      if (k === 0) walk.push({ z: z + period * 0.5, kind: 'l', x: px });
-      // trees stand in the middle of the sidewalk strip, between the kerb and the house facades
-      else if (k === 1) walk.push({ z: z + period * 0.5, kind: 't', x: side * (ROAD_HALF + SW_W * 0.5), seed: id });
     }
   }
   xsCityItems(items, zFar); // intersection: frontage wall, parked cars / tram
@@ -696,12 +690,32 @@ function drawCity() {
     if (it.kind === 'b') drawBuilding(it.b, it.side);
     else it.fn();
   }
-  // Trees and street lamps are sidewalk objects in front of the facades (lamp pole at kerb + 0.55 * SW_W,
-  // shop awnings reach only to facade - 0.45, the lamp arm points to the road). Buildings are sorted by
-  // their front (near) edge, but a lamp/tree sits mid-house, so the house beside it was drawn after it and
-  // painted over it. Drawing all of them after every building, far to near among themselves, keeps them
-  // in front of the facades at any depth (no extra draw calls).
-  walk.sort((a, c) => c.z - a.z);
-  for (const t of walk) { if (t.kind === 'l') drawLamp(t.x, t.z); else drawTree(t.x, t.z, t.seed); }
+  // Lamps and trees are not drawn here: they stand in the sidewalk "lane" and are obstacles, so render()
+  // depth-sorts them with the other obstacles and the rider (always in front of the facades).
   xsAfterCity(); // traffic lights on the corners
 }
+
+// ---------- Sidewalk furniture (obstacles in the sidewalk lanes) ----------
+// One slot per house row (6 units), in the middle of the row. Every second row has a lamp, the sides alternate,
+// so each sidewalk has a lamp every 24 units. Some of the rows in between have one tree on one side.
+// No furniture in the rows of a cross street. Everything is derived from the row index, so it never changes.
+const SW_PERIOD = 6.0;
+function swLampSide(i) { return (i & 1) ? 0 : (((i >> 1) & 1) ? 1 : -1); }             // 0 = no lamp in this row
+function swTreeSide(i) { if (!(i & 1)) return 0; const h = hsh(i * 41 + 7); return h < 0.17 ? -1 : (h < 0.34 ? 1 : 0); }
+function swTreeHere(i, side) { return swTreeSide(i) === side; }
+// furniture whose z (relative to the rider) lies in [z0, z1]
+function sidewalkItems(z0, z1) {
+  const out = [];
+  const first = Math.floor((distance + z0 - 3) / SW_PERIOD), last = Math.floor((distance + z1 - 3) / SW_PERIOD) + 1;
+  for (let i = first; i <= last; i++) {
+    if (xsGapRow(i)) continue;
+    const z = i * SW_PERIOD + 3 - distance;
+    if (z < z0 || z > z1) continue;
+    const ls = swLampSide(i), ts = swTreeSide(i);
+    if (ls) out.push({ type: 'lamp', side: ls, x: ls * SIDE_X, z });
+    if (ts) out.push({ type: 'tree', side: ts, x: ts * SIDE_X, z, seed: i * 2 + (ts > 0 ? 1 : 0) + 1000 });
+  }
+  return out;
+}
+function swBlocked(side, z, margin) { return sidewalkItems(z - margin, z + margin).some(it => it.side === side); }
+function drawSidewalkItem(it) { if (it.type === 'lamp') drawLamp(it.x, it.z); else drawTree(it.x, it.z, it.seed); }

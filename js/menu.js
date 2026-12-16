@@ -56,14 +56,16 @@ function renderSheet() {
     title = 'Jak hrát';
     html = '<h3>Na mobilu</h3><ul class="keys">' +
       '<li><em>Přejeď vlevo / vpravo</em> – změna pruhu (jde i klepnutím na kraj obrazovky)</li>' +
-      '<li><em>Přejeď nahoru</em> nebo klepni doprostřed – skok přes nízké zábrany</li>' +
+      '<li><em>Přejeď nahoru</em> nebo klepni doprostřed – skok přes opilce a díry v silnici</li>' +
       '<li><em>Přejeď dolů</em> – rychlý dopad ze skoku</li></ul>' +
       '<h3>Na klávesnici</h3><ul class="keys">' +
       '<li><em>← → / A D</em> – změna pruhu</li><li><em>↑ / W / mezerník</em> – skok, <em>↓ / S</em> – rychlý dopad</li><li><em>Esc / P</em> – pauza</li></ul>' +
       '<h3>Pravidla</h3><ul class="keys">' +
       '<li>Sbírej <em>lajky</em> (+10 bodů) – utratíš je v obchodě.</li>' +
       '<li>Baterie se vybíjí, dobíjej ji <em>powerbankami</em>.</li>' +
-      '<li>Vyhýbej se lidem a popelnicím. <em>Lahve</em> tě opijí: zpomalí tě a prohodí ovládání.</li></ul>';
+      '<li>Vyhýbej se lidem, popelnicím a autům v protisměru. <em>Lahve</em> tě opijí: zpomalí tě a prohodí ovládání.</li>' +
+      '<li>Na <em>olejové skvrně</em> ti chvíli kloužou kola – pruh měníš pomalu.</li>' +
+      '<li>Na <em>chodník</em> se dá vjet, ale stojí tam lampy a stromy.</li></ul>';
   } else if (sheetKind === 'settings') {
     title = 'Nastavení';
     html = '<div class="it"><div class="tx"><b>Hudba</b></div><button class="btn sm' + (save.music ? '' : ' off') + '" data-toggle="music">' + (save.music ? 'Zapnuto' : 'Vypnuto') + '</button></div>' +

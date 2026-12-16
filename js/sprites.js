@@ -13,7 +13,6 @@ const SPRITE_SRC = {
   bottleWhiskey: 'assets/bottleWhiskey.png',
   bottleVodka: 'assets/bottleVodka.png',
   bin: 'assets/bin.png',
-  barrier: 'assets/barrier.png',
   energy: 'assets/energy.png',
 };
 let spritesReady = 0;

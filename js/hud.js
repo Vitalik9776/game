@@ -53,21 +53,26 @@ function drawHUDInner() {
   }
   text(labelOut ? pct : 'Baterie ' + pct, bx + bw / 2, by + bh / 2 + 0.5, 12 * s * bk, labelOut || !low ? '#fff' : '#ffd0c8');
 
-  // debuff bar: countdown of remaining "Opilost" time, same style as the battery bar.
-  // Centred at one third of the screen height, 80 % of the screen width, label centred above it.
-  if (drunkT > 0 && state === STATE.PLAY) {
-    const dw = W * 0.8, dh = Math.max(24, Math.min(40, dw * 0.045));
-    const dx = (W - dw) / 2, dy = H / 3 - 1.5 * dh - safeTop - dh / 2; // centre 1.5 bar heights above H/3
-    const dk = dh / 16; // scale of radii and insets relative to the original 16 px bar
-    text('Opilost', W / 2, dy - dh * 0.55, dh * 0.75, '#e0b3ff', 'center');
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(dx - 2, dy - 2, dw + 4, dh + 4, 5 * dk); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.min(3, 1.5 * dk); rr(dx, dy, dw, dh, 4 * dk); ctx.stroke();
-    const g = ctx.createLinearGradient(dx, 0, dx + dw, 0);
-    g.addColorStop(0, '#8e44d6'); g.addColorStop(1, '#f0a23a');
-    ctx.fillStyle = g;
-    rr(dx + 2 * dk, dy + 2 * dk, Math.max(2, (dw - 4 * dk) * drunkT / DEBUFF_T), dh - 4 * dk, 2 * dk); ctx.fill();
-    text(drunkT.toFixed(1).replace('.', ',') + ' s', W / 2, dy + dh / 2 + 0.5, dh * 0.58, '#fff');
+  // debuff bars: countdown of the remaining "Opilost" / "Olej" time, same style as the battery bar.
+  // Centred at one third of the screen height, 80 % of the screen width, label centred above it; a second one goes below.
+  if (state === STATE.PLAY) {
+    let row = 0;
+    if (drunkT > 0) debuffBar('Opilost', '#e0b3ff', '#8e44d6', '#f0a23a', drunkT, DEBUFF_T, row++);
+    if (slipT > 0) debuffBar('Olej – klouže to', '#9fd3ff', '#1f3b5c', '#6fc3ff', slipT, OIL_T, row++);
   }
+}
+function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row) {
+  const dw = W * 0.8, dh = Math.max(24, Math.min(40, dw * 0.045));
+  const dx = (W - dw) / 2, dy = H / 3 - 1.5 * dh - safeTop - dh / 2 + row * dh * 2.4; // centre 1.5 bar heights above H/3
+  const dk = dh / 16; // scale of radii and insets relative to the original 16 px bar
+  text(label, W / 2, dy - dh * 0.55, dh * 0.75, labelCol, 'center');
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(dx - 2, dy - 2, dw + 4, dh + 4, 5 * dk); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.min(3, 1.5 * dk); rr(dx, dy, dw, dh, 4 * dk); ctx.stroke();
+  const g = ctx.createLinearGradient(dx, 0, dx + dw, 0);
+  g.addColorStop(0, c0); g.addColorStop(1, c1);
+  ctx.fillStyle = g;
+  rr(dx + 2 * dk, dy + 2 * dk, Math.max(2, (dw - 4 * dk) * tLeft / tFull), dh - 4 * dk, 2 * dk); ctx.fill();
+  text(tLeft.toFixed(1).replace('.', ',') + ' s', W / 2, dy + dh / 2 + 0.5, dh * 0.58, '#fff');
 }
 
 function render() {
@@ -91,12 +96,14 @@ function render() {
   for (const o of obstacles) list.push({ z: o.z, kind: 0, o: o });
   for (const c of likes) list.push({ z: c.z, kind: 1, o: c });
   for (const e of energies) list.push({ z: e.z, kind: 3, o: e });
+  for (const it of sidewalkItems(-3, DRAW_DIST + 10)) list.push({ z: it.z, kind: 4, o: it });
   list.push({ z: 0, kind: 2 });
   list.sort((a, b) => b.z - a.z);
   for (const it of list) {
     if (it.kind === 0) drawObstacle(it.o);
     else if (it.kind === 1) drawLike(it.o);
     else if (it.kind === 3) drawEnergy(it.o);
+    else if (it.kind === 4) drawSidewalkItem(it.o);
     else {
       if (invulnT > 0 && Math.floor(time * 14) % 2) ctx.globalAlpha = 0.35; // blink while the helmet protects
       drawPlayer();
@@ -104,6 +111,7 @@ function render() {
     }
   }
   drawParticles();
+  if (state === STATE.PLAY) drawCarWarnings();
   for (const ft of floats) {
     const x = sx(ft.x, 0), y = projY(0, 0) - 1.75 * scaleX * persp(0) - (0.9 - ft.life) * 50 * ui();
     ctx.globalAlpha = Math.min(1, ft.life * 2);
