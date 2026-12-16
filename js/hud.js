@@ -29,31 +29,44 @@ function drawHUDInner() {
   text('Lajky: ' + likeCount, 18 * s + hr * 2 + 8 * s, 70 * s, 24 * s, '#ffb3d9', 'left');
   if (save.shields > 0) text('Helma ×' + save.shields, 18 * s, 102 * s, 20 * s, '#9fe8ff', 'left');
 
-  // battery bar (below the pause button in the top right corner)
-  const bw = 132 * s, bh = 16 * s, bx = W - 18 * s - bw, by = Math.max(58 * s, 54);
+  // battery bar: same vertical centre as the "Skóre" line, right side, left of the pause button
+  // (pause button: 40 px wide, 10 px from the right edge, see #btnPause in style.css)
+  const bk = 1.5, bkw = 1.45;
+  const bw = 132 * s * bkw, bh = 16 * s * bk;
+  const bx = W - 50 - 10 * s - 4 * bk * s - bw, by = 34 * s - bh / 2; // bar + its end nub stay clear of the button
+  const bs = s * bk;
   const low = battery < 20;
   const blinkOn = !low || Math.floor(time * 4) % 2 === 0;
-  text('Baterie', bx - 8 * s, by + bh / 2, 18 * s, low ? '#ff6b5b' : '#fff', 'right');
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(bx - 2, by - 2, bw + 4, bh + 4, 5 * s); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5 * s; rr(bx, by, bw, bh, 4 * s); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(bx + bw + 1, by + bh * 0.3, 4 * s, bh * 0.4);
+  const pct = Math.ceil(battery) + ' %';
+  // label to the left of the bar when it clears a 5-digit score, otherwise inside the bar (narrow phones)
+  ctx.font = '700 ' + (28 * s) + 'px ' + FONT;
+  const scoreEnd = 18 * s + ctx.measureText('Skóre: 99999').width;
+  ctx.font = '700 ' + (18 * s * bkw) + 'px ' + FONT;
+  const labelOut = bx - 8 * bs - ctx.measureText('Baterie').width > scoreEnd + 10 * s;
+  if (labelOut) text('Baterie', bx - 8 * bs, by + bh / 2, 18 * s * bkw, low ? '#ff6b5b' : '#fff', 'right');
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(bx - 2, by - 2, bw + 4, bh + 4, 5 * bs); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5 * bs; rr(bx, by, bw, bh, 4 * bs); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(bx + bw + 1, by + bh * 0.3, 4 * bs, bh * 0.4);
   if (blinkOn && battery > 0) {
     ctx.fillStyle = battery > 50 ? '#3ccf4e' : (battery > 20 ? '#ffd23f' : '#ff4d4d');
-    rr(bx + 2 * s, by + 2 * s, Math.max(2, (bw - 4 * s) * battery / 100), bh - 4 * s, 2 * s); ctx.fill();
+    rr(bx + 2 * bs, by + 2 * bs, Math.max(2, (bw - 4 * bs) * battery / 100), bh - 4 * bs, 2 * bs); ctx.fill();
   }
-  text(Math.ceil(battery) + ' %', bx + bw / 2, by + bh / 2 + 0.5, 12 * s, '#fff');
+  text(labelOut ? pct : 'Baterie ' + pct, bx + bw / 2, by + bh / 2 + 0.5, 12 * s * bk, labelOut || !low ? '#fff' : '#ffd0c8');
 
-  // debuff bar: countdown of remaining "Opilost" time, same style as the battery bar
+  // debuff bar: countdown of remaining "Opilost" time, same style as the battery bar.
+  // Centred at one third of the screen height, 80 % of the screen width, label centred above it.
   if (drunkT > 0 && state === STATE.PLAY) {
-    const dy = by + bh + 16 * s;
-    text('Opilost', bx - 8 * s, dy + bh / 2, 18 * s, '#e0b3ff', 'right');
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(bx - 2, dy - 2, bw + 4, bh + 4, 5 * s); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5 * s; rr(bx, dy, bw, bh, 4 * s); ctx.stroke();
-    const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+    const dw = W * 0.8, dh = Math.max(24, Math.min(40, dw * 0.045));
+    const dx = (W - dw) / 2, dy = H / 3 - 1.5 * dh - safeTop - dh / 2; // centre 1.5 bar heights above H/3
+    const dk = dh / 16; // scale of radii and insets relative to the original 16 px bar
+    text('Opilost', W / 2, dy - dh * 0.55, dh * 0.75, '#e0b3ff', 'center');
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(dx - 2, dy - 2, dw + 4, dh + 4, 5 * dk); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.min(3, 1.5 * dk); rr(dx, dy, dw, dh, 4 * dk); ctx.stroke();
+    const g = ctx.createLinearGradient(dx, 0, dx + dw, 0);
     g.addColorStop(0, '#8e44d6'); g.addColorStop(1, '#f0a23a');
     ctx.fillStyle = g;
-    rr(bx + 2 * s, dy + 2 * s, Math.max(2, (bw - 4 * s) * drunkT / DEBUFF_T), bh - 4 * s, 2 * s); ctx.fill();
-    text(drunkT.toFixed(1).replace('.', ',') + ' s', bx + bw / 2, dy + bh / 2 + 0.5, 12 * s, '#fff');
+    rr(dx + 2 * dk, dy + 2 * dk, Math.max(2, (dw - 4 * dk) * drunkT / DEBUFF_T), dh - 4 * dk, 2 * dk); ctx.fill();
+    text(drunkT.toFixed(1).replace('.', ',') + ' s', W / 2, dy + dh / 2 + 0.5, dh * 0.58, '#fff');
   }
 }
 
@@ -71,6 +84,7 @@ function render() {
   drawGround();
   drawCurbs();
   drawCity();
+  hzAfterCity(); // horizon hook: haze over the end of the street
 
   // objects far-to-near
   const list = [];
