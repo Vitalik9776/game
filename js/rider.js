@@ -65,12 +65,13 @@ const R2 = {};
 for (const k in R2_SRC) { const im = new Image(); im.src = R2_SRC[k]; R2[k] = im; }
 const R2_SPR_H = 400, R2_KNEE_Y = 232, R2_ANKLE_Y = 300, R2_GAME_H = 141;
 const R2_AMP = 2.5, R2_FREQ = 0.9;
-const R2_NSTRIP = 400, R2_OFF_Y = 20;
 const R2_ARM_X = 27, R2_ELBOW_Y = 120, R2_HAND_Y0 = 140, R2_HAND_Y1 = 155, R2_BLEND_Y1 = 165;
 const R2_SH_PAD_X = 40, R2_SH_PAD_Y = 20;
+// r2disp / r2dispArm are piecewise linear between these knots: drawing one slice per segment
+// directly onto ctx avoids 800 overlapping 1 px strips and offscreen double-resampling (which caused shimmer/flicker)
+const R2_BODY_SEGS = [0, R2_KNEE_Y, R2_ANKLE_Y, R2_SPR_H];
+const R2_ARM_SEGS = [0, R2_ELBOW_Y, R2_HAND_Y0, R2_HAND_Y1, R2_BLEND_Y1];
 let rider2BobT = 0;
-const r2off = document.createElement('canvas');
-const r2ctx = r2off.getContext('2d');
 function r2ready(im) { return im && im.complete && im.naturalWidth; }
 function r2disp(y, d) {
   if (y <= R2_KNEE_Y) return d;
@@ -86,34 +87,11 @@ function r2dispArm(y, d) {
   else k = 1;
   return r2disp(y, d) * k;
 }
-function r2drawColumns(x0, x1, fn, d, img) {
-  const sh = img.height;
-  for (let x = x0; x < x1; x++) {
-    for (let i = 0; i < R2_NSTRIP; i++) {
-      const y0 = sh * i / R2_NSTRIP, y1 = sh * (i + 1) / R2_NSTRIP;
-      const d0 = fn(y0, d), d1 = fn(y1, d);
-      const dy0 = R2_OFF_Y + y0 + d0, dy1 = R2_OFF_Y + y1 + d1;
-      r2ctx.drawImage(img, x, y0, 1, (y1 - y0), x, dy0, 1, (dy1 - dy0) + 0.3);
-    }
-  }
-}
-function r2deformRider(d) {
-  const body = R2.body, arm = R2.arm;
-  if (r2off.width !== body.width) { r2off.width = body.width; r2off.height = body.height + 40; }
-  r2ctx.clearRect(0, 0, r2off.width, r2off.height);
-  const sw = body.width, sh = body.height;
-  for (let i = 0; i < R2_NSTRIP; i++) {
-    const y0 = sh * i / R2_NSTRIP, y1 = sh * (i + 1) / R2_NSTRIP;
-    const d0 = r2disp(y0, d), d1 = r2disp(y1, d);
-    r2ctx.drawImage(body, 0, y0, sw, (y1 - y0), 0, R2_OFF_Y + y0 + d0, sw, (R2_OFF_Y + y1 + d1) - (R2_OFF_Y + y0 + d0) + 0.3);
-  }
-  // arm: its displacement depends only on y, so draw it as full-width horizontal strips (same pixels,
-  // 27x fewer drawImage calls than drawing it column by column)
-  for (let i = 0; i < R2_NSTRIP; i++) {
-    const y0 = sh * i / R2_NSTRIP, y1 = sh * (i + 1) / R2_NSTRIP;
-    const d0 = r2dispArm(y0, d), d1 = r2dispArm(y1, d);
-    const dy0 = R2_OFF_Y + y0 + d0, dy1 = R2_OFF_Y + y1 + d1;
-    r2ctx.drawImage(arm, 0, y0, R2_ARM_X, (y1 - y0), 0, dy0, R2_ARM_X, (dy1 - dy0) + 0.3);
+function r2drawSegs(img, sw, segs, fn, d, ox, oy, sc) {
+  for (let i = 0; i < segs.length - 1; i++) {
+    const y0 = segs[i], y1 = segs[i + 1];
+    const dy0 = y0 + fn(y0, d), dy1 = y1 + fn(y1, d);
+    if (dy1 > dy0) ctx.drawImage(img, 0, y0, sw, y1 - y0, ox, oy + dy0 * sc, sw * sc, (dy1 - dy0) * sc);
   }
 }
 
@@ -174,9 +152,9 @@ function drawPlayer() {
   if (r2ready(img) && r2ready(R2.body) && r2ready(R2.arm)) {
     // rigid scooter
     ctx.drawImage(img, -w / 2, -h + 0.02 * S, w, h);
-    // rider: body + arm, deformed at sprite resolution then scaled once
-    r2deformRider(d);
-    ctx.drawImage(r2off, -w / 2, -h + 0.02 * S - R2_OFF_Y * rs, r2off.width * rs, r2off.height * rs);
+    // rider: body + arm, drawn directly as piecewise-linear segments (no 1 px strip shimmer)
+    r2drawSegs(R2.body, R2.body.naturalWidth, R2_BODY_SEGS, r2disp, d, -w / 2, -h + 0.02 * S, rs);
+    r2drawSegs(R2.arm, R2_ARM_X, R2_ARM_SEGS, r2dispArm, d, -w / 2, -h + 0.02 * S, rs);
     drawBrocHead(-w / 2, -h + 0.02 * S + d * rs, rs);              // broccoli debuff: big curly hair (market.js)
   }
   ctx.restore();

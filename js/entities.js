@@ -320,8 +320,75 @@ function boltPath(cx, cy, h) {
   ctx.closePath();
 }
 
-// Energy pickup: realistic glowing power bank sprite
+// Rare collectible skate/scooter helmet sprite (baked once to an offscreen canvas, pre-warmed in bake.js)
+let helmetCv = null;
+function helmetSprite() {
+  if (helmetCv) return helmetCv;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+  const c = cv.getContext('2d');
+  // soft cyan/gold rare-pickup aura baked into the sprite (zero per-frame gradients)
+  const au = c.createRadialGradient(64, 66, 16, 64, 66, 60);
+  au.addColorStop(0, 'rgba(130,235,255,0.65)');
+  au.addColorStop(0.55, 'rgba(70,200,255,0.28)');
+  au.addColorStop(1, 'rgba(70,200,255,0)');
+  c.fillStyle = au; c.beginPath(); c.arc(64, 66, 60, 0, Math.PI * 2); c.fill();
+  // chin strap (underneath)
+  c.strokeStyle = '#1b1233'; c.lineWidth = 5; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(34, 78); c.quadraticCurveTo(64, 108, 94, 78); c.stroke();
+  c.strokeStyle = '#ffd23f'; c.lineWidth = 2.5;
+  c.beginPath(); c.moveTo(54, 94); c.lineTo(74, 94); c.stroke();
+  // helmet shell (rounded dome with slight rear drop)
+  const sh = c.createLinearGradient(32, 24, 96, 86);
+  sh.addColorStop(0, '#7ef0ff'); sh.addColorStop(0.45, '#26b6f6'); sh.addColorStop(1, '#0e66a8');
+  c.beginPath();
+  c.moveTo(24, 70);
+  c.bezierCurveTo(22, 34, 44, 20, 66, 20);
+  c.bezierCurveTo(92, 20, 106, 40, 104, 72);
+  c.quadraticCurveTo(104, 82, 92, 82);
+  c.lineTo(36, 82);
+  c.quadraticCurveTo(24, 82, 24, 70);
+  c.closePath();
+  c.fillStyle = sh; c.fill();
+  c.lineWidth = 4.5; c.strokeStyle = '#1b1233'; c.lineJoin = 'round'; c.stroke();
+  // sporty white racing stripe + glossy highlight
+  c.save(); c.clip();
+  c.fillStyle = 'rgba(255,255,255,0.88)';
+  c.beginPath(); c.moveTo(58, 18); c.lineTo(70, 18); c.lineTo(75, 84); c.lineTo(63, 84); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.42)';
+  c.beginPath(); c.ellipse(47, 37, 16, 8, -0.45, 0, Math.PI * 2); c.fill();
+  // dark lower rim / foam edge
+  c.fillStyle = '#1b2638';
+  c.fillRect(20, 73, 88, 12);
+  c.restore();
+  // vent slots
+  c.fillStyle = '#12324d';
+  for (const [vx, vy, rot] of [[42, 54, -0.25], [86, 52, 0.25], [80, 36, 0.45]]) {
+    c.save(); c.translate(vx, vy); c.rotate(rot);
+    c.beginPath(); c.roundRect(-7, -3, 14, 6, 3); c.fill(); c.restore();
+  }
+  // crisp outer outline over rim
+  c.beginPath();
+  c.moveTo(24, 70);
+  c.bezierCurveTo(22, 34, 44, 20, 66, 20);
+  c.bezierCurveTo(92, 20, 106, 40, 104, 72);
+  c.quadraticCurveTo(104, 82, 92, 82);
+  c.lineTo(36, 82);
+  c.quadraticCurveTo(24, 82, 24, 70);
+  c.closePath();
+  c.lineWidth = 4; c.strokeStyle = '#1b1233'; c.stroke();
+  return (helmetCv = cv);
+}
+
+// Energy pickup: realistic glowing power bank sprite (or rare road helmet when e.helmet is true)
 function drawEnergy(e) {
+  if (e.helmet) {
+    const p = persp(e.z), u = scaleX * p;
+    const x = sx(e.x, e.z), y = projY(e.z, 0.78 + Math.sin(e.t) * 0.09);
+    const sz = 1.45 * u;
+    softShadow(e.x, e.z, 0.34, 0.13, 0.4);
+    ctx.drawImage(helmetSprite(), x - sz / 2, y - sz / 2, sz, sz);
+    return;
+  }
   const p = persp(e.z);
   const x = sx(e.x, e.z), y = projY(e.z, 0.75 + Math.sin(e.t) * 0.08);
   const r = 0.42 * scaleX * p;
