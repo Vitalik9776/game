@@ -105,6 +105,7 @@ function render() {
   for (const it of sidewalkItems(-3, DRAW_DIST + 10)) list.push({ z: it.z, kind: 4, o: it });
   if (CV.on || CV.armed) for (const it of cvSignItems(-3, DRAW_DIST + 10)) list.push({ z: it.z, kind: 6, o: it });   // blind bends: warning sign + chevron boards (curve.js)
   for (const o of mkOverhead(-8, DRAW_DIST + 10)) list.push({ z: o.z, kind: 5, o });   // market: entrance gate / bunting over the road
+  xsSignalItems(list);   // intersection traffic lights, depth-sorted with likes, lamps, trees, cars
   list.push({ z: 0, kind: 2 });
   list.sort((a, b) => b.z - a.z);
   for (const it of list) {
@@ -115,6 +116,7 @@ function render() {
     else if (it.kind === 4) cvClip(o.x, o.z, 1.0, () => drawSidewalkItem(o));
     else if (it.kind === 5) drawMkOverhead(o);
     else if (it.kind === 6) cvClip(o.x, o.z, 0.9, () => cvDrawSign(o));
+    else if (it.kind === 7) xsDrawSignal(it);
     else {
       if (invulnT > 0 && Math.floor(time * 14) % 2) ctx.globalAlpha = 0.35; // blink while the helmet protects
       drawPlayer();

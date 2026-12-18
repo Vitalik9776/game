@@ -229,11 +229,21 @@ function xsMast(s, z, state) {
 }
 function xsAfterCity() {
   xsAmbGlow(); // flashing warning on the house wall (below the masts)
+}
+// traffic light masts, depth-sorted with the other street objects in render() (hud.js): a like, lamp, tree or car farther than the
+// mast must not cover it, a nearer one may. One entry per mast; z = the mast's own depth.
+function xsSignalItems(list) {
+  xsFrame();
   for (const q of XS_LIST) {
-    if (q.r0 > 95 || q.r0 - 4.9 + K_CAM < NEAR + 0.5) continue;
+    const z = q.r0 - 4.9;
+    if (q.r0 > 95 || z + K_CAM < NEAR + 0.5) continue;
     const st = xsSignalState(q.m);
-    for (const s of [-1, 1]) cvClip(s * 3.4, q.r0 - 4.9, 2.0, () => xsMast(s, q.r0 - 4.9, st));   // 0.5 before the stop line, on the side the rider arrives from
+    for (const s of [-1, 1]) list.push({ z, kind: 7, s, st });
   }
+}
+function xsDrawSignal(it) {
+  const z = it.z;
+  cvClip(it.s * 3.4, z, 2.0, () => xsMast(it.s, z, it.st));   // 0.5 before the stop line, on the side the rider arrives from
 }
 
 // ----- crossing vehicles: an ambulance (white estate car with a roof light bar) or a black boxy SUV drives along the cross street (obstacle) -----
