@@ -5,6 +5,7 @@ let obstacles = [], likes = [], particles = [];
 let distance = 0, likeCount = 0, score = 0;
 let speed = 0, baseSpeed = 9, maxSpeed = 26;
 let energies = [], floats = [];
+let helmetLastCycle = 0;      // last block cycle that spawned a road helmet (0 = none yet; cycle 0 never spawns)
 let spawnTimer = 0, rowCount = 0;
 let time = 0, overTimer = 0, shake = 0;
 let battery = 100, overReason = '';
@@ -25,7 +26,7 @@ let slipBanana = false;      // the current slip comes from a banana peel (marke
 let invulnT = 0;              // s of invulnerability after a helmet saved the rider
 let countdown = 0;            // s left of the 3-2-1 countdown after resuming from pause
 let overShown = false, newBest = false;
-let likesBanked = 0;          // likes of this run already added to the wallet (a revived run must not add them twice)
+let likesBanked = 0, distBanked = 0;          // likes of this run already added to the wallet (a revived run must not add them twice)
 let menuK = 1;                // 1 = menu camera (world lifted above the buttons), 0 = gameplay
 
 // ---------- Battery tuning ----------
@@ -46,11 +47,16 @@ function reset() {
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
   drunkT = 0; drunkK = 0; slipT = 0; slipBanana = false; brocT = 0; brocK = 0;
-  invulnT = 0; countdown = 0; likesBanked = 0;
+  invulnT = 0; countdown = 0; likesBanked = 0; distBanked = 0; helmetLastCycle = 0;
   resetRiderAnim();
 }
 
-function startGame() { reset(); prevPassable = null; prevRowDist = 0; state = STATE.PLAY; touch = null; syncUI(); }
+function bankRunStats() {
+  const d = Math.floor(distance);
+  if (d > distBanked) { save.stats.totalDist += d - distBanked; distBanked = d; }
+  if (d > save.stats.bestDist) save.stats.bestDist = d;
+}
+function startGame() { reset(); save.stats.runs++; persist(); prevPassable = null; prevRowDist = 0; state = STATE.PLAY; touch = null; syncUI(); }
 function goMenu() { reset(); state = STATE.START; syncUI(); }
 function pauseGame() { if (state !== STATE.PLAY) return; state = STATE.PAUSE; touch = null; syncUI(); }
 function resumeGame() { if (state !== STATE.PAUSE) return; state = STATE.PLAY; countdown = 1.5; syncUI(); }
@@ -66,6 +72,7 @@ function reviveGame() {
   player.jumpY = 0; player.vy = 0; player.onGround = true;
   resetRiderAnim();                                                  // upright on the scooter again
   shake = 0; overTimer = 0; overReason = ''; overShown = false; newBest = false; touch = null;
+  save.stats.revives++; persist();
   invulnT = 1.5;                                                     // same as after a helmet save (logic.js)
   state = STATE.PLAY; countdown = 1.5;                               // same as resumeGame()
   syncUI();
@@ -75,6 +82,7 @@ function gameOver(reason) {
   shake = overReason === 'Došla baterie!' ? 0 : 0.5;
   newBest = score > best && score > 0; overShown = false; touch = null;
   save.likes += likeCount - likesBanked; likesBanked = likeCount;
+  bankRunStats();
   save.m[0].p = Math.max(save.m[0].p, Math.floor(distance));
   save.m[1].p = Math.max(save.m[1].p, likeCount);
   persist();

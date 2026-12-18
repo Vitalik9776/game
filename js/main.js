@@ -30,6 +30,7 @@ window.__game = {
   get reason() { return overReason; },
   setBattery(v) { battery = v; },
   addEnergy(lane, z) { energies.push({ lane: lane, x: laneX(lane), z: z, got: false, t: 0 }); },
+  addHelmet(lane, z) { energies.push({ lane: lane, x: laneX(lane), z: z, got: false, t: 0, helmet: true }); },
   get lane() { return player.lane; },
   get x() { return Math.round(player.x*100)/100; },
   get speed() { return speed; },

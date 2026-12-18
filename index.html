@@ -21,6 +21,7 @@
   <symbol id="i-help" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.300 13.200h2.600v2.600h-2.600v-2.600zM12 6.200c2.300 0 4 1.400 4 3.500 0 1.500-.8 2.300-1.800 3-.8.600-.9.800-.9 1.500h-2.600c0-1.600.5-2.300 1.600-3.100.8-.6 1-.8 1-1.300 0-.6-.5-1-1.300-1-.9 0-1.500.5-1.600 1.500H7.800c.1-2.500 1.800-4.100 4.200-4.100z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.400 4.300 12 9.900l5.600-5.600 2.100 2.100-5.600 5.600 5.600 5.600-2.100 2.100-5.600-5.600-5.600 5.600-2.100-2.100L9.900 12 4.300 6.400z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16v2H4v-2zm1-8h3.5v7H5v-7zm5.25-5h3.5v12h-3.5V6zm5.25 3H19v9h-3.5V9z"/></symbol>
 </svg>
 
 <div id="ui">
@@ -53,6 +54,7 @@
     <div class="diff" id="diffRow" role="radiogroup" aria-label="Obtížnost"><span class="diffL">Obtížnost</span></div>
     <div class="bottom">
       <button class="btn wide help" data-sheet="help"><svg class="ic"><use href="#i-help"/></svg>Jak hrát</button>
+      <button class="btn wide statsBtn" data-sheet="stats"><svg class="ic"><use href="#i-chart"/></svg>Statistiky</button>
       <button class="btn wide shop" data-sheet="shop"><svg class="ic"><use href="#i-cart"/></svg>Obchod</button>
     </div>
   </div>
@@ -111,6 +113,7 @@
 <script src="js/rider.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/odometer.js"></script>
+<script src="js/stats.js"></script>
 <script src="js/menu.js"></script>
 <script src="js/main.js"></script>
 </body>

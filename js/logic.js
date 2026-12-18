@@ -115,6 +115,18 @@ function spawnRow() {
     if (clean.length) l = clean[Math.floor(Math.random() * clean.length)];
     else for (const d of [1.4, -1.4, 2.8, -2.8, 4.2, -4.2]) if (!likeAt(l, ez0 + d)) { ez = ez0 + d; break; }
     energies.push({ lane: l, x: laneX(l), z: ez, got: false, t: Math.random() * 6 });
+  } else {
+    // rare road helmet: never in the first cycle (blocks 0..11), at most 1 per cycle from cycle 1 on (~60 % chance per cycle)
+    const curCycle = Math.floor((distance + z) / (ENV_CYCLE_LEN * XS_BLOCK_ROWS * 6));
+    if (curCycle >= 1 && curCycle > helmetLastCycle && Math.random() < 0.025) {
+      const free = ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l) && !obstacles.some(o => o.lane === l && o.z < z - 0.5 && o.z > z - 13));
+      const pool = free.length ? free : ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l && blocksLane(c)));
+      if (pool.length) {
+        const l = pool[Math.floor(Math.random() * pool.length)];
+        energies.push({ lane: l, x: laneX(l), z: z - 7.5, got: false, t: Math.random() * 6, helmet: true });
+        helmetLastCycle = curCycle;
+      }
+    }
   }
 }
 
@@ -211,23 +223,26 @@ function update(dt) {
       if (o.got) continue;
       o.got = true;
       if (o.broc) {                                                 // broccoli: big head for BROC_T s (picking another one resets it)
+        save.stats.broccoliEaten++;
         brocT = BROC_T; sfx.crunch(); buzz(40);
         floats.push({ x: o.x, y: 1.6, z: 0, life: 0.9, text: 'Brokolice!', col: '#a8f08a' });
         for (let i = 0; i < 10; i++) particles.push({ x: o.x, y: 0.6, z: o.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#3f8a2c' : '#a8d870' });
         continue;
       }
+      save.stats.alcoholHit++;
       drunkT = DEBUFF_T; // picking another bottle resets the timer
       sfx.drunk(); buzz(40);
       floats.push({ x: o.x, y: 1.6, z: 0, life: 0.9, text: 'Opilost!', col: '#d9a3ff' });
       for (let i = 0; i < 10; i++) particles.push({ x: o.x, y: 0.6, z: o.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#b46bff' : '#ffb347' });
       continue;
     }
-    if (t.low && player.jumpY > t.h + 0.05) continue;
+    if (t.low && player.jumpY > t.h + 0.05) { if (o.type === 'drunk' && !o.jumped) { o.jumped = true; save.stats.drunksJumped++; } continue; }
     if (o.type === 'oil') {
       // slippery: no crash, but the wheels slide for a while
       if (o.got || o.used) continue;
       o.used = true;
       if (slipT <= 0) { floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: o.banana ? 'Banánová slupka klouže!' : 'Olej! Klouže to!', col: o.banana ? '#ffe36a' : '#9fd3ff' }); if (o.banana) sfx.peel(); else sfx.slip(); buzz(30); }
+      if (o.banana) save.stats.bananasHit++; else save.stats.oilsHit++;
       slipT = OIL_T; slipBanana = !!o.banana;
       continue;
     }
@@ -235,7 +250,7 @@ function update(dt) {
     if (invulnT > 0 && !girl) continue;
     if (save.shields > 0 && !girl) {
       // helmet: survive one crash, knock the obstacle away
-      save.shields--; persist();
+      save.shields--; save.stats.helmetSaves++; persist();
       o.got = true; invulnT = 1.5; shake = 0;
       sfx.shield(); buzz(70);
       floats.push({ x: player.x, y: 1.6, z: 0, life: 1.1, text: 'Helma tě zachránila!', col: '#9fe8ff' });
@@ -249,7 +264,7 @@ function update(dt) {
   for (const c of likes) {
     if (c.got) continue;
     if (Math.abs(c.z) < 0.9 && Math.abs(c.x - player.x) < 0.55 && player.jumpY < 1.3) {
-      c.got = true; likeCount++; sfx.like();
+      c.got = true; likeCount++; save.stats.totalLikes++; sfx.like();
       score = Math.floor(distance) + likeCount * 10;
       for (let i = 0; i < 6; i++) particles.push({ x: c.x, y: 0.8, z: c.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.45, col: '#ffe066' });
     }
@@ -259,11 +274,18 @@ function update(dt) {
     if (e.got) continue;
     if (Math.abs(e.z) < 0.9 && Math.abs(e.x - player.x) < 0.6 && player.jumpY < 1.6) {
       e.got = true;
-      const charge = ENERGY_CHARGE + 4 * save.charge;
-      battery = Math.min(100, battery + charge);
-      save.m[2].p++; sfx.energy(); buzz(25);
-      floats.push({ x: e.x, y: 1.6, z: 0, life: 0.9, text: '+' + charge + ' %' });
-      for (let i = 0; i < 10; i++) particles.push({ x: e.x, y: 0.9, z: e.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#b6ff4a' : '#fff35a' });
+      if (e.helmet) {
+        save.shields++; save.stats.helmets++; persist();
+        sfx.shield(); buzz(45);
+        floats.push({ x: e.x, y: 1.6, z: 0, life: 1.0, text: '+1 Helma!', col: '#9fe8ff' });
+        for (let i = 0; i < 14; i++) particles.push({ x: e.x, y: 0.9, z: e.z, vx: (Math.random() - 0.5) * 6, vy: 2 + Math.random() * 3.5, vz: 0, life: 0.55, col: i % 2 ? '#9fe8ff' : '#ffd23f' });
+      } else {
+        const charge = ENERGY_CHARGE + 4 * save.charge;
+        battery = Math.min(100, battery + charge);
+        save.m[2].p++; save.stats.batteries++; sfx.energy(); buzz(25);
+        floats.push({ x: e.x, y: 1.6, z: 0, life: 0.9, text: '+' + charge + ' %' });
+        for (let i = 0; i < 10; i++) particles.push({ x: e.x, y: 0.9, z: e.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#b6ff4a' : '#fff35a' });
+      }
     }
   }
   energies = energies.filter(e => e.z > -2.2 && !e.got);

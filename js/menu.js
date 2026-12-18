@@ -3,7 +3,7 @@
 // ---------- Menu / overlay UI (HTML on top of the canvas) ----------
 const $ = id => document.getElementById(id);
 const HEART = '<svg class="ic"><use href="#i-heart"/></svg>';
-let sheetKind = '';
+let sheetKind = '', statsTab = 'stats';
 function sheetOpen() { return sheetKind !== ''; }
 function syncUI() {
   $('menu').classList.toggle('on', state === STATE.START);
@@ -52,6 +52,9 @@ function renderSheet() {
         '<div class="bar"><i style="width:' + (100 * p / tg) + '%"></i></div></div>' +
         '<button class="btn sm' + (done ? '' : ' off') + '" data-claim="' + i + '"' + (done ? '' : ' disabled') + '>' + HEART + ' +' + mReward(i) + '</button></div>';
     });
+  } else if (sheetKind === 'stats') {
+    title = 'Statistiky';
+    html = renderStatsSheet(statsTab);
   } else if (sheetKind === 'help') {
     title = 'Jak hrát';
     html = '<h3>Na mobilu</h3><ul class="keys">' +
@@ -111,7 +114,7 @@ $('btnPause').addEventListener('click', function () { sfx.ui(); pauseGame(); });
 $('btnResume').addEventListener('click', function () { sfx.ui(); resumeGame(); });
 $('btnQuit').addEventListener('click', function () {
   // leaving a run from pause still banks the likes collected so far
-  save.likes += likeCount; persist();
+  save.likes += likeCount - likesBanked; likesBanked = likeCount; bankRunStats(); persist();
   sfx.ui(); goMenu();
 });
 $('btnSettings').addEventListener('click', function () { sfx.ui(); openSheet('settings'); });
@@ -131,7 +134,8 @@ $('sheetB').addEventListener('click', function (e) {
     const i = +b.dataset.claim;
     if (save.m[i].p < mTarget(i)) return;
     save.likes += mReward(i); save.m[i].l++; save.m[i].p = 0; persist(); sfx.buy(); buzz(20);
-  } else if (b.dataset.toggle === 'music') { save.music = !save.music; persist(); sfx.ui(); }
+  } else if (b.dataset.stab) { statsTab = b.dataset.stab; sfx.ui(); }
+  else if (b.dataset.toggle === 'music') { save.music = !save.music; persist(); sfx.ui(); }
   else if (b.dataset.toggle === 'sound') { save.sound = !save.sound; persist(); sfx.ui(); }
   else if (b.dataset.toggle === 'vib') { save.vib = !save.vib; persist(); buzz(30); }
   else if (b.dataset.toggle === 'fs') {
