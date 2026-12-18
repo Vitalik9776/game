@@ -135,6 +135,7 @@ const CAR_PNG = {
     lens: { rear: [[83, 147, 50, 77], [161, 222, 50, 77]], front: [[85, 147, 68, 94], [160, 220, 68, 94]] } }
 };
 const CAR_PNG_BODY_W = 1.12;   // world width of the body incl. wheel arches, mapped to the sprite's content width (mirrors stick out a little)
+const CAR_SHEAR_MAX = 0.45, CAR_SHEAR_K = 1.0;   // lane alignment of the lane sprites: max shear (px x per px y, ~24 deg) and share of the lane's screen slope
 function drawCarSprite(o) {
   const C = CARS[o.type], amb = o.type === 'ambulance', back = o.dir > 0, G = CAR_PNG[o.type];
   const img = SPRITES[back ? G.rear : G.front];
@@ -143,10 +144,24 @@ function drawCarSprite(o) {
   if (near + K_CAM < NEAR + 0.2) return true;
   const bounce = Math.sin(o.ph * 17) * 0.012;
   softShadow(o.x, o.z, C.w * 0.85, C.L * 0.35, 0.45);
-  const u = scaleX * persp(o.z);
+  // size from the near face (where the sprite is anchored on the ground), not the centre: scaleX * persp(z) = px per world unit at z,
+  // so the sprite grows exactly like the road / lane markings under it as the car approaches (centre z made it ~20 % too small close by)
+  const u = scaleX * persp(near);
   const dw = CAR_PNG_BODY_W / G.cw * u, dh = dw * img.naturalHeight / img.naturalWidth;
-  const cxp = sx(o.x, o.z), gy = projY(near, bounce);
-  const left = cxp - dw / 2, top = gy - dh;
+  const cxp = sx(o.x, near), gy = projY(near, bounce);
+  const left = -dw / 2, top = -dh;
+  // lane alignment: the sprite is sheared along the TRUE screen direction of its lane centre line between the car's near and far ground
+  // points. That holds the perspective convergence of a straight street (left lane leans /, centre |, right lane \) and the bend of a curve.
+  // shear = screen x shift per px of height (applied around the ground contact point, so the bumper stays put and the roof follows the lane).
+  let shear = 0;
+  const far = o.z + C.L / 2;
+  if (far + K_CAM > NEAR + 0.2) {
+    const dxs = sx(o.x, far) - cxp, dys = projY(near, 0) - projY(far, 0);
+    if (dys > 0.5) shear = Math.max(-CAR_SHEAR_MAX, Math.min(CAR_SHEAR_MAX, dxs / dys * CAR_SHEAR_K));
+  }
+  ctx.save();
+  ctx.translate(cxp, gy);
+  if (shear) ctx.transform(1, 0, -shear, 1, 0, 0);   // y < 0 is up: x' = x - shear * y moves the top towards the lane's far end
   ctx.drawImage(img, left, top, dw, dh);
   if (amb) { // alternating blue / red flash on the light-bar lenses (left lens red, right lens blue in the PNG)
     const ph = Math.floor(time * 7) % 2, cols = [ph ? '#ff4339' : '#3d7bff', ph ? '#3d7bff' : '#ff4339'];
@@ -159,6 +174,7 @@ function drawCarSprite(o) {
       ctx.globalAlpha = 1;
     });
   }
+  ctx.restore();
   return true;
 }
 function drawCar(o) {
