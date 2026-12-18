@@ -5,7 +5,7 @@ let actx = null;
 // Browsers only allow audio after a user gesture, so the context is created lazily.
 function audioCtx() {
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); v8Warm(); }
     if (actx.state === 'suspended') actx.resume();
   } catch (e) { actx = null; }
   return actx;
@@ -123,25 +123,29 @@ const V8 = {
 };
 const v8 = { out: null, until: 0, wave: null, noise: null, curve: null };
 function v8Gain(thr) { return thr <= 0 ? 0.0001 : 0.25 + 0.75 * thr; }
+function v8Warm() {
+  if (!actx || v8.wave) return;
+  try {
+    const E = V8;                                                    // one 720° cycle: gaussian pulses -> Fourier coefficients
+    const re = new Float32Array(E.harm + 1), im = new Float32Array(E.harm + 1);
+    for (let k = 1; k <= E.harm; k++) {
+      const sm = Math.exp(-0.5 * Math.pow(2 * Math.PI * k * E.pw, 2));
+      for (const [p, a] of E.cyl) { re[k] += a * sm * Math.cos(2 * Math.PI * k * p); im[k] += a * sm * Math.sin(2 * Math.PI * k * p); }
+    }
+    v8.wave = actx.createPeriodicWave(re, im);
+    v8.curve = new Float32Array(1025);
+    for (let i = 0; i < 1025; i++) v8.curve[i] = Math.tanh(E.drive * (i / 512 - 1)) / Math.tanh(E.drive);
+    const len = Math.floor(actx.sampleRate * 0.5), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    v8.noise = buf;
+  } catch (e) {}
+}
 function v8Play() {
   if (!save.sound || !audioCtx()) return;
   try {
-    v8Stop();
+    v8Stop(); v8Warm();
     const E = V8, t0 = actx.currentTime + 0.05;
     const out = actx.createGain(); out.gain.value = E.vol; out.connect(actx.destination);
-    if (!v8.wave) {                                                  // one 720° cycle: gaussian pulses -> Fourier coefficients
-      const re = new Float32Array(E.harm + 1), im = new Float32Array(E.harm + 1);
-      for (let k = 1; k <= E.harm; k++) {
-        const sm = Math.exp(-0.5 * Math.pow(2 * Math.PI * k * E.pw, 2));
-        for (const [p, a] of E.cyl) { re[k] += a * sm * Math.cos(2 * Math.PI * k * p); im[k] += a * sm * Math.sin(2 * Math.PI * k * p); }
-      }
-      v8.wave = actx.createPeriodicWave(re, im);
-      v8.curve = new Float32Array(1025);
-      for (let i = 0; i < 1025; i++) v8.curve[i] = Math.tanh(E.drive * (i / 512 - 1)) / Math.tanh(E.drive);
-      const len = Math.floor(actx.sampleRate * 0.5), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      v8.noise = buf;
-    }
     const auto = (param, fn) => { E.rpm.forEach((r, i) => { const v = fn(r); if (i === 0) param.setValueAtTime(v, t0 + r[0]); else param.exponentialRampToValueAtTime(v, t0 + r[0]); }); };
     const osc = actx.createOscillator(); osc.setPeriodicWave(v8.wave); auto(osc.frequency, r => r[1] / 120);
     const sub = actx.createOscillator(); sub.type = 'triangle'; auto(sub.frequency, r => r[1] / 15);

@@ -336,6 +336,7 @@ function xsRowBlocked(wz) {
 // on the rear pillar, red side stripe with a thin reflective line. No emblem, arrow, lettering or number plate. The roof light bar is drawn
 // live in 3D (flashing). Smaller mips (380, 190 wide) are made from it once, so the one drawImage per frame downsamples by at most 2x.
 function xsAmbSprite(w) {
+  if (spriteReady(SPRITES.vehAmbSide)) return SPRITES.vehAmbSide;   // redesigned PNG; the painted sprite is only a fallback until it loads
   if (!xsAmbSpr) xsAmbSpr = xsAmbPaint();
   const L = xsAmbSpr;
   return w > L[1].width * 0.98 ? L[0] : (w > L[2].width * 0.98 ? L[1] : L[2]);
@@ -453,6 +454,7 @@ function xsAmbPaint() {
 // multi-spoke rims. Generic look-alike - no emblem, star, lettering or number plate. Smaller mips (380, 190 wide) are made from it
 // once, so the one drawImage per frame always downsamples by at most 2x.
 function xsSuvSprite(w) {
+  if (spriteReady(SPRITES.vehSuvSide)) return SPRITES.vehSuvSide;
   if (!xsSuvSpr) xsSuvSpr = xsSuvPaint();
   const L = xsSuvSpr;
   return w > L[1].width * 0.98 ? L[0] : (w > L[2].width * 0.98 ? L[1] : L[2]);
@@ -572,7 +574,7 @@ function xsSuvPaint() {
 // windscreen, bonnet, spare wheel, wheels) cast on the asphalt in the light direction of the trees' shadows (towards +x and the
 // camera), soft edges and dark contact patches under the tyres. Baked once per driving direction into a plan-view alpha sprite
 // (own box blur, no canvas filter); per frame it is drawn as 4 affine strips mapped onto the ground plane.
-const XS_SHD = { lx: 0.3, lz: -0.24, ppu: 80, pad: 0.3, N: 4 };
+const XS_SHD = { lx: 0.3, lz: -0.24, ppu: 40, pad: 0.3, N: 4 };
 let xsVehShd = {};
 function xsVehShadowSprite(type, dir) {
   const key = type + dir;
@@ -596,7 +598,7 @@ function xsVehShadowSprite(type, dir) {
   const cont = layer(g => { for (const fx of V.wf) for (const Z of [-D / 2 + 0.15, D / 2 - 0.15]) {
     g.beginPath(); g.ellipse((at(fx) - X0) * S.ppu, (Z - Z0) * S.ppu, 0.3 * S.ppu, 0.13 * S.ppu, 0, 0, Math.PI * 2); g.fill(); } });
   const alpha = (c, rad) => xsBlurAlpha(c, w, h, rad);
-  const aC = alpha(cast, Math.round(0.17 * S.ppu)), aF = alpha(foot, Math.round(0.13 * S.ppu)), aK = alpha(cont, Math.round(0.03 * S.ppu));
+  const aC = alpha(cast, Math.round(0.17 * S.ppu)), aF = alpha(foot, Math.round(0.13 * S.ppu)), aK = alpha(cont, Math.max(1, Math.round(0.03 * S.ppu)));
   const out = document.createElement('canvas'); out.width = w; out.height = h;
   const og = out.getContext('2d'), img = og.createImageData(w, h), px = img.data;
   for (let i = 0; i < w * h; i++) px[i * 4 + 3] = Math.round(255 * (1 - (1 - 0.55 * aC[i]) * (1 - 0.35 * aF[i]) * (1 - 0.75 * aK[i])));
@@ -662,6 +664,9 @@ function xsDrawVehicle(o) {
   ctx.save();
   xsVehClip(o);
   xsVehShadow(o); if (suv) xsSuvBeam(o);
+  // elevated-perspective PNG already shows the roof, windscreen, bonnet and both ends: skip every procedural 3D top / end-cap polygon
+  const png = suv ? spriteReady(SPRITES.vehSuvSide) : spriteReady(SPRITES.vehAmbSide);
+  if (!png) {   // procedural 3D tops only as a fallback until the PNG has loaded
   const fx = o.x > 0.05 ? x0 : (o.x < -0.05 ? x1 : null);                                       // end face towards the street axis
   if (suv) { // top surfaces that match the sprite outline exactly: roof (D pillar .. top of windscreen), sloped windscreen, bonnet
     const at = f => o.dir > 0 ? x0 + f * A.L : x1 - f * A.L, hRoof = AH * 0.88, hBon = AH * 0.57;   // sprite: roof y=24, bonnet y=86 (of 200)
@@ -726,14 +731,30 @@ function xsDrawVehicle(o) {
         for (const [za, zb2] of [[zf + 0.03, zf + 0.17], [zb - 0.17, zb - 0.03]]) quad([Pl(0.02, za), Pl(0.5, za), Pl(0.5, zb2), Pl(0.02, zb2)], '#b8261f');   // tail lamps
         quad([P(ex, 0.3, zf + 0.2), P(ex, 0.4, zf + 0.2), P(ex, 0.4, zb - 0.2), P(ex, 0.3, zb - 0.2)], '#1b1d20'); } }
   }
+  }
   const xl = sx(x0, zf), xr = sx(x1, zf), yt = projY(zf, AH), yb = projY(zf, 0);
   const spr = suv ? xsSuvSprite(xr - xl) : xsAmbSprite(xr - xl);
+  const sw = xr - xl;
+  // PNG: natural aspect ratio, bottom of the wheels on the ground line yb; painted fallback keeps the old box
+  const sh = png ? sw * spr.naturalHeight / spr.naturalWidth : yb - yt, sy = png ? yb - sh : yt;
   ctx.save();
-  if (o.dir > 0) ctx.drawImage(spr, xl, yt, xr - xl, yb - yt);
-  else { ctx.translate(xr, 0); ctx.scale(-1, 1); ctx.drawImage(spr, 0, yt, xr - xl, yb - yt); }
+  if (o.dir > 0) ctx.drawImage(spr, xl, sy, sw, sh);
+  else { ctx.translate(xr, 0); ctx.scale(-1, 1); ctx.drawImage(spr, 0, sy, sw, sh); }
   ctx.restore();
   const u = scaleX * persp(zf);
-  if (!suv) { // roof light bar (3D, standing on the roof): dark housing, two lenses flashing blue / red alternately, small halo
+  if (!suv && spr === SPRITES.vehAmbSide) { // redesigned PNG already has the light bar: only the alternating blue / red flash glow on its two lenses
+    const ph = Math.floor(time * 7) % 2;   // lens boxes in the 760x317 elevated sprite: blue x 298-322, red x 335-358, y 2-62
+    [[298, 322, ph ? '#3d7bff' : '#ff4339'], [335, 358, ph ? '#ff4339' : '#3d7bff']].forEach(([xa, xb, col]) => {
+      const fa = xa / 760, fb = xb / 760;
+      const cxp = o.dir > 0 ? xl + (fa + fb) / 2 * sw : xr - (fa + fb) / 2 * sw;
+      const cyp = sy + 32 / 317 * sh, rw = (fb - fa) * sw, rh = 60 / 317 * sh;
+      ctx.fillStyle = col; ctx.globalAlpha = 0.38;
+      ctx.beginPath(); ctx.ellipse(cxp, cyp, rw * 1.1, rh * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath(); ctx.ellipse(cxp, cyp, rw * 0.55, rh * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+  } else if (!suv) { // roof light bar (3D, standing on the roof): dark housing, two lenses flashing blue / red alternately, small halo
     const atF = f => o.dir > 0 ? x0 + f * A.L : x1 - f * A.L, zc = (zf + zb) / 2, zn = zc - 0.17, zr = zc + 0.17, y0 = 1.5, y1 = 1.6;
     const ph = Math.floor(time * 7) % 2, cols = [ph ? '#ff4339' : '#3d7bff', ph ? '#3d7bff' : '#ff4339'], bx0 = atF(0.267), bx1 = atF(0.467);
     quad([P(bx0, y0, zn), P(bx1, y0, zn), P(bx1, y1, zn), P(bx0, y1, zn)], '#1f2328');

@@ -128,7 +128,44 @@ function drawCarWarnings() {
 
 // ---------- drawing: a small car, oncoming (front towards the camera) or from behind (rear towards the camera) ----------
 // Drawn directly (~0.1 ms): avoids mid-game on-demand bakeCanvas() allocations and bakeCache evictions as cars pass close.
+// redesigned PNG views (top-down rear / front). Sprite geometry as fractions of the PNG: content width, and for the ambulance the two light-bar lenses.
+const CAR_PNG = {
+  suv: { rear: 'vehSuvRear', front: 'vehSuvFront', cw: 300 / 308 },
+  ambulance: { rear: 'vehAmbRear', front: 'vehAmbFront', cw: 300 / 308,
+    lens: { rear: [[83, 147, 50, 77], [161, 222, 50, 77]], front: [[85, 147, 68, 94], [160, 220, 68, 94]] } }
+};
+const CAR_PNG_BODY_W = 1.12;   // world width of the body incl. wheel arches, mapped to the sprite's content width (mirrors stick out a little)
+function drawCarSprite(o) {
+  const C = CARS[o.type], amb = o.type === 'ambulance', back = o.dir > 0, G = CAR_PNG[o.type];
+  const img = SPRITES[back ? G.rear : G.front];
+  if (!spriteReady(img)) return false;
+  const near = o.z - C.L / 2;
+  if (near + K_CAM < NEAR + 0.2) return true;
+  const bounce = Math.sin(o.ph * 17) * 0.012;
+  softShadow(o.x, o.z, C.w * 0.85, C.L * 0.35, 0.45);
+  const u = scaleX * persp(o.z);
+  const dw = CAR_PNG_BODY_W / G.cw * u, dh = dw * img.naturalHeight / img.naturalWidth;
+  const cxp = sx(o.x, o.z), gy = projY(near, bounce);
+  const left = cxp - dw / 2, top = gy - dh;
+  ctx.drawImage(img, left, top, dw, dh);
+  if (amb) { // alternating blue / red flash on the light-bar lenses (left lens red, right lens blue in the PNG)
+    const ph = Math.floor(time * 7) % 2, cols = [ph ? '#ff4339' : '#3d7bff', ph ? '#3d7bff' : '#ff4339'];
+    G.lens[back ? 'rear' : 'front'].forEach(([xa, xb, ya, yb], k) => {
+      const lx = left + (xa + xb) / 2 / img.naturalWidth * dw, ly = top + (ya + yb) / 2 / img.naturalHeight * dh;
+      const rw = (xb - xa) / img.naturalWidth * dw, rh = (yb - ya) / img.naturalHeight * dh;
+      ctx.fillStyle = cols[k];
+      ctx.globalAlpha = 0.32; ctx.beginPath(); ctx.ellipse(lx, ly, rw * 1.15, rh * 1.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.ellipse(lx, ly, rw * 0.55, rh * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+  }
+  return true;
+}
 function drawCar(o) {
+  if (CAR_PNG[o.type] && drawCarSprite(o)) return;
+  drawCarProc(o);
+}
+function drawCarProc(o) {
   const C = CARS[o.type], amb = o.type === 'ambulance', back = o.dir > 0;
   const near = o.z - C.L / 2, far = o.z + C.L / 2;
   if (near + K_CAM < NEAR + 0.2) return;

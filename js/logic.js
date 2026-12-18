@@ -136,7 +136,8 @@ function update(dt) {
   if (shake > 0) shake -= dt;
   if (state === STATE.OVER) {
     overTimer += dt;
-    if (!overShown && overTimer > 0.6) showOver();
+    const overDelay = (anim.crash && anim.crash.tumble) ? 0.85 : 0.6;
+    if (!overShown && overTimer > overDelay) showOver();
   }
 
   // particles always

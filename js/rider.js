@@ -24,7 +24,9 @@ function riderJumped() { anim.sqV += 4.5; dust(3, 0.3); }
 function riderLanded(impact) { anim.sqV -= 3 + impact * 0.3; dust(6 + Math.min(6, Math.floor(impact / 3)), 0.5); }
 function riderSwerved() { if (player.onGround) dust(2, 0.25); }
 function riderCrashed(tumble) {
-  anim.crash = { t: 0, y: 0, vy: tumble ? 7 : 0, k: 0, dir: Math.random() < 0.5 ? -1 : 1, tumble: tumble };
+  // fall rightward normally, mirror leftward when near the right edge so the rider stays inside a narrow mobile screen
+  const dir = player.x > 0.4 ? -1 : 1;
+  anim.crash = { t: 0, y: 0, vy: tumble ? 7 : 0, k: 0, dir, tumble: tumble };
 }
 
 function updateRider(dt) {
@@ -59,8 +61,10 @@ const R2_SRC = {
   body: 'assets/rider2/rider2-rider-body.png',
   arm: 'assets/rider2/rider2-rider-arm.png',
   shadow: 'assets/rider2/rider2-shadow-shape.png',
-  shadowRider: 'assets/rider2/rider2-shadow-rider.png'
+  shadowRider: 'assets/rider2/rider2-shadow-rider.png',
+  crash: 'assets/rider2/rider2-crash.png'
 };
+const R2_CRASH_N = 8, R2_CRASH_FPS = 10;   // 8 frames over 0.8 s, then holds the fallen pose
 const R2 = {};
 for (const k in R2_SRC) { const im = new Image(); im.src = R2_SRC[k]; R2[k] = im; }
 const R2_SPR_H = 400, R2_KNEE_Y = 232, R2_ANKLE_Y = 300, R2_GAME_H = 141;
@@ -116,6 +120,22 @@ function drawPlayer() {
   const riding = player.onGround && state === STATE.PLAY;
   const ph = riding ? Math.sin(2 * Math.PI * R2_FREQ * rider2BobT) : 0;
   const d = R2_AMP * (R2_SPR_H / R2_GAME_H) * ph;   // sprite px
+
+  // 8-frame sprite-sheet crash animation on obstacle hit (empty battery keeps the gentle slump below)
+  if (c && c.tumble && r2ready(R2.crash)) {
+    const fi = Math.min(R2_CRASH_N - 1, Math.floor(c.t * R2_CRASH_FPS));
+    const cw = R2.crash.naturalWidth / R2_CRASH_N, ch = R2.crash.naturalHeight;
+    const dw = cw * rs, dh = ch * rs;
+    const fallK = fi / (R2_CRASH_N - 1);
+    // soft ground shadow widens as the rider & scooter land on the asphalt
+    softShadow(player.x + c.dir * 0.22 * fallK, z, 0.38 + 0.42 * fallK, 0.16 + 0.1 * fallK, 0.42);
+    ctx.save();
+    ctx.translate(cx, groundPix - player.jumpY * uy);
+    if (c.dir < 0) ctx.scale(-1, 1);
+    ctx.drawImage(R2.crash, fi * cw, 0, cw, ch, -dw / 2, -dh + 0.02 * S, dw, dh);
+    ctx.restore();
+    return;
+  }
 
   // shaped shadow on the ground (not rotated / squashed); fades with jump height
   const shScale = 1 / (1 + jy * 0.6);

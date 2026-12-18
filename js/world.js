@@ -241,10 +241,21 @@ function drawGround() {
   if (Math.abs(camLat) < 1e-6 && !CV.on) {
     ctx.drawImage(src, -GM, 0, cw, H);
   } else {
-    for (let sy = 0; sy < H; sy++) {
+    // skip transparent sky above the horizon and batch consecutive scanlines whose horizontal shift differs by < 0.45 px
+    const syStart = Math.max(0, Math.floor(Math.min(VIS_HORIZON, horizonY)) - 1);
+    const dxAt = (sy) => {
       const depth = (sy + 0.5 - horizonY) > 0.5 ? (camH * f * F_PROJ) / (sy + 0.5 - horizonY) : 1e6;
-      const dx = (CV.on ? cvX(depth - K_CAM) - camLat : -camLat) * scaleX * F_PROJ / depth;
-      ctx.drawImage(src, 0, Math.round(sy * DPR), src.width, Math.max(1, Math.round(DPR)), dx - GM, sy, cw, 1.02);
+      return (CV.on ? cvX(depth - K_CAM) - camLat : -camLat) * scaleX * F_PROJ / depth;
+    };
+    for (let sy = syStart; sy < H; ) {
+      const dx0 = dxAt(sy);
+      let sy1 = sy + 1;
+      while (sy1 < H && Math.abs(dxAt(sy1) - dx0) < 0.45) sy1++;
+      const sh = sy1 - sy;
+      const dxMid = sh > 1 ? dxAt(sy + sh * 0.5) : dx0;
+      const srcY = Math.round(sy * DPR), srcH = Math.max(1, Math.min(src.height - srcY, Math.round(sh * DPR)));
+      ctx.drawImage(src, 0, srcY, src.width, srcH, dxMid - GM, sy, cw, sh + 0.06);
+      sy = sy1;
     }
   }
 
@@ -412,21 +423,20 @@ function drawBuilding(b, side) {
         quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], lit ? '#f3d488' : '#4f6882');
         continue;
       }
-      // glass
-      const gg = ctx.createLinearGradient(0, projY((wz0 + wz1) / 2, y0 + wh), 0, projY((wz0 + wz1) / 2, y0));
-      if (lit) { gg.addColorStop(0, '#ffe7a8'); gg.addColorStop(1, '#e8b95a'); }
-      else { gg.addColorStop(0, '#8ea6bf'); gg.addColorStop(0.45, '#4b647e'); gg.addColorStop(1, '#2f4156'); }
-      quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], gg);
-      // diagonal reflection streak
-      if (!lit) {
+      // glass (2-tone flat fill instead of per-window LinearGradient + geometric diagonal reflection without save/clip/restore)
+      const ym = y0 + wh * 0.52;
+      if (lit) {
+        quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], '#edc162');
+        quad([P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)], '#ffe39e');
+      } else {
+        quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], '#3c5269');
+        quad([P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)], '#7892ad');
         const wm = (wz0 + wz1) / 2;
-        ctx.save();
-        ctx.beginPath();
-        if (pathWorld(ctx, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)])) ctx.clip();
-        else { ctx.restore(); continue; }
-        ctx.globalAlpha = 0.22;
-        quad([P(xin, y0, wm - 0.18), P(xin, y0 + wh, wm + 0.05), P(xin, y0 + wh, wm + 0.16), P(xin, y0, wm - 0.07)], '#ffffff');
-        ctx.restore();
+        const b0 = Math.max(wz0, wm - 0.16), b1 = Math.min(wz1, wm - 0.05);
+        const t0 = Math.max(wz0, wm + 0.03), t1 = Math.min(wz1, wm + 0.14);
+        if (b1 > b0 && t1 > t0) {
+          quad([P(xin, y0, b0), P(xin, y0 + wh, t0), P(xin, y0 + wh, t1), P(xin, y0, b1)], 'rgba(255,255,255,0.22)');
+        }
       }
       // mullion
       const wm2 = (wz0 + wz1) / 2;

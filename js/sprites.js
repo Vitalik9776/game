@@ -14,6 +14,13 @@ const SPRITE_SRC = {
   bottleVodka: 'assets/bottleVodka.png',
   bin: 'assets/bin.png',
   energy: 'assets/energy.png',
+  // redesigned vehicles: one right-facing side sprite each (the game mirrors it for the other direction) + lane rear / front views
+  vehSuvSide: 'assets/vehicles/suv-side.png',
+  vehAmbSide: 'assets/vehicles/ambulance-side.png',
+  vehSuvRear: 'assets/vehicles/suv-lane-rear.png',
+  vehSuvFront: 'assets/vehicles/suv-lane-front.png',
+  vehAmbRear: 'assets/vehicles/ambulance-lane-rear.png',
+  vehAmbFront: 'assets/vehicles/ambulance-lane-front.png',
 };
 const spriteReady = im => !!(im && im.complete && im.naturalWidth > 0);
 let spritesReady = 0;
