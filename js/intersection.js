@@ -105,7 +105,7 @@ function xsGround() {
             ctx.clip();
             const xa = s < 0 ? -(ROAD_HALF + XS_RAD) : ROAD_HALF, xb = s < 0 ? -ROAD_HALF : ROAD_HALF + XS_RAD;
             const za = near ? zE - XS_RAD : zE, zb = near ? zE : zE + XS_RAD;
-            drawGroundImage(ctx, asphaltTex, xa, xb, Math.max(za, -3), zb, 0, (xb - xa) / 2.083, 2.5, ph, 1);
+            drawGroundImage(ctx, asphaltTex, xa, xb, Math.max(za, -3), zb, 0, (xb - xa) / 2.083, 2.5, ph, 1, !CV.on);   // already clipped to the fillet (straight street)
           }
           ctx.restore();
         } else quad(pts, XS_ASPHALT);
@@ -574,7 +574,7 @@ function xsSuvPaint() {
 // windscreen, bonnet, spare wheel, wheels) cast on the asphalt in the light direction of the trees' shadows (towards +x and the
 // camera), soft edges and dark contact patches under the tyres. Baked once per driving direction into a plan-view alpha sprite
 // (own box blur, no canvas filter); per frame it is drawn as 4 affine strips mapped onto the ground plane.
-const XS_SHD = { lx: 0.3, lz: -0.24, ppu: 40, pad: 0.3, N: 4 };
+const XS_SHD = { lx: 0.3, lz: -0.24, ppu: 40, pad: 0.3, N: 2 };   // 2 affine strips (was 4): shadow / beam sprites are soft, the perspective error stays invisible
 let xsVehShd = {};
 function xsVehShadowSprite(type, dir) {
   const key = type + dir;
@@ -641,9 +641,9 @@ function xsBlurAlpha(c, w, h, rad) {
   for (let k = 0; k < 2; k++) { pass(a, t, w, h, w, 1); pass(t, a, h, w, 1, w); }
   return a;
 }
-// draws a baked plan-view sprite onto the ground around the vehicle as 4 affine strips (keeps the perspective right)
+// draws a baked plan-view sprite onto the ground around the vehicle as XS_SHD.N affine strips (keeps the perspective right)
 function xsPlanDraw(o, s) {
-  const N = 4, gp = (X, Z) => [sx(o.x + X, o.z + Z), projY(o.z + Z, 0.004)];
+  const N = XS_SHD.N, gp = (X, Z) => [sx(o.x + X, o.z + Z), projY(o.z + Z, 0.004)];
   for (let k = 0; k < N; k++) {
     const za = s.Z0 + (s.Z1 - s.Z0) * k / N, zb = s.Z0 + (s.Z1 - s.Z0) * (k + 1) / N;
     if (o.z + za + K_CAM < NEAR + 0.05) continue;

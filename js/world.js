@@ -155,29 +155,63 @@ function zAtScreenY(sy, y) {
   const d = (camH - y) * f * F_PROJ / (sy - horizonY);
   return d - K_CAM;
 }
-// Perspective-correct ground texture: one horizontal strip per screen scanline (rendered into a cache).
-function drawGroundImage(c, img, x0, x1, z0, z1, y, tilesX, tileLen, scrollZ, alpha) {
+// Perspective-correct ground texture. Original: one horizontal strip per screen scanline (rendered into a cache).
+// Now: adaptive bands. Inside a band the texture uses one affine map (scale of the band's middle scanline, vertical scale fitted
+// so the texture rows match the perspective at both band edges); a band grows while that map stays within GI_TOL device px of the
+// true perspective map, so a few dozen bands replace hundreds of scanlines. The clip to the ground quad is unchanged.
+const GI_TOL = 0.45;          // device px
+const GI_M = new DOMMatrix();
+function drawGroundImage(c, img, x0, x1, z0, z1, y, tilesX, tileLen, scrollZ, alpha, noClip) {
   if (!img._pattern) img._pattern = c.createPattern(img, 'repeat');
   const pat = img._pattern;
   const iw = img.width, ih = img.height;
   let top = Math.max(0, Math.floor(projY(z1, y)));
   let bot = Math.min(H, Math.ceil(projY(z0, y)));
   c.save();
-  c.beginPath();
-  if (!pathWorld(c, [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)])) { c.restore(); return; }
-  c.clip();
+  if (!noClip) {
+    c.beginPath();
+    if (!pathWorld(c, [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)])) { c.restore(); return; }
+    c.clip();
+  }
   c.globalAlpha = alpha == null ? 1 : alpha;
   c.fillStyle = pat;
-  for (let sy = top; sy < bot; sy += 1) {
-    const z = zAtScreenY(sy + 0.5, y);
-    const xl = sx(x0, z), xr = sx(x1, z);
-    const k = (xr - xl) / (tilesX * iw);
-    if (!(k > 0)) continue;
-    const v = ((z + scrollZ) / tileLen) * ih;
-    const z2 = zAtScreenY(sy + 1.5, y);
-    const kv = Math.max(0.02, Math.abs(z2 - z) / tileLen * ih);
-    pat.setTransform(new DOMMatrix([k, 0, 0, -kv, xl, sy + 0.5 + v * kv]));
-    c.fillRect(xl - 1, sy, (xr - xl) + 2, 1.02);
+  const curved = CV.on, W_ = Math.abs(x1 - x0) * scaleX * F_PROJ * DPR, tol = GI_TOL;
+  // depth of the ground point drawn on boundary Y (css px)
+  const dep = Y => { const sy = Y; return (sy - horizonY) > 0.5 ? (camH - y) * f * F_PROJ / (sy - horizonY) : 1e6; };
+  // largest deviation inside (Ya, Yb) of the true perspective from the band approximation:
+  //  - lateral: scale held at the middle scanline  -> |1/d - 1/dm| * width
+  //  - depth: texture row linear in screen y between the edges -> |d - dl| / d * rows-per-depth (checked in caller units below)
+  const dev = (Ya, Yb) => {
+    const dA = dep(Ya), dB = dep(Yb), dm = dep((Ya + Yb) / 2);
+    let worst = 0;
+    for (let Y = Ya + 1; Y < Yb; Y++) {
+      const d = dep(Y), t = (Y - Ya) / (Yb - Ya);
+      const lat = Math.abs(1 / d - 1 / dm) * d * W_;
+      const dl = dA + (dB - dA) * t;
+      const vert = Math.abs(d - dl) / tileLen * ih * DPR;       // texture rows
+      let e = Math.max(lat, vert);
+      if (curved) e = Math.max(e, Math.abs(cvX(d - K_CAM) - (cvX(dA - K_CAM) + (cvX(dB - K_CAM) - cvX(dA - K_CAM)) * t)) * scaleX * F_PROJ / d * DPR);
+      if (e > worst) worst = e;
+    }
+    return worst;
+  };
+  let Y0 = top;
+  while (Y0 < bot) {
+    let Y1 = Y0 + 1;
+    while (Y1 < bot && Y1 - Y0 < 64 && dev(Y0, Y1 + 1) <= tol) Y1++;
+    const dm = dep((Y0 + Y1) / 2), dA = dep(Y0), dB = dep(Y1);
+    const zm = dm - K_CAM;
+    const xl = sx(x0, zm), wpx = sx(x1, zm) - xl, k = wpx / (tilesX * iw);
+    if (k > 0) {
+      const hgt = Y1 - Y0;
+      const vA = (dA - K_CAM + scrollZ) / tileLen * ih, vB = (dB - K_CAM + scrollZ) / tileLen * ih;
+      let kv = (vA - vB) / hgt; if (!(kv > 0.02)) kv = 0.02;
+      const vm = (zm + scrollZ) / tileLen * ih;          // texture row at the band middle (as the old per-scanline mapping)
+      const m = GI_M; m.a = k; m.b = 0; m.c = 0; m.d = -1 / kv; m.e = xl; m.f = (Y0 + Y1) / 2 + vm / kv;   // pattern scale 1/kv: kv texture rows per screen px
+      pat.setTransform(m);
+      c.fillRect(xl - 1, Y0, wpx + 2, hgt + (Y1 < bot ? 0.02 : 0));
+    }
+    Y0 = Y1;
   }
   c.restore(); // restores the caller's transform (the menu lift / shake / sway translate of the main ctx must survive; never setTransform here)
 }
@@ -289,6 +323,27 @@ function drawGround() {
   xsGround(); // intersections: cross street carriageway, sidewalks, markings
 }
 
+// gradients of drawCurbs(): identical for every segment (they depend only on screen x / y, not on z), so built once per frame and reused
+let curbGradC = null, curbGradKey = '', bldGradC = [null, null], bldGradKey = ['', ''];
+function curbFaceGrad() {
+  const k = projY(0, 0.14) + ',' + projY(0, 0);
+  if (!curbGradC || k !== curbGradKey) {
+    curbGradKey = k;
+    curbGradC = ctx.createLinearGradient(0, projY(0, 0.14), 0, projY(0, 0));
+    curbGradC.addColorStop(0, '#b9b6ae'); curbGradC.addColorStop(1, '#7d7a74');
+  }
+  return curbGradC;
+}
+function bldShadowGrad(s, x1, x2) {
+  const i = s > 0 ? 1 : 0, k = x1 + ',' + x2;
+  if (!bldGradC[i] || k !== bldGradKey[i]) {
+    bldGradKey[i] = k;
+    const g = ctx.createLinearGradient(x1, 0, x2, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    bldGradC[i] = g;
+  }
+  return bldGradC[i];
+}
 function drawCurbs() {
   const zFar = HZ_FAR;
   // concrete curb: vertical face (slightly shaded) + top surface + outer edge, with segment joints
@@ -297,8 +352,7 @@ function drawCurbs() {
       const x = s * ROAD_HALF;
       const xo = s * (ROAD_HALF + 0.14);
       // vertical face towards road
-      const gf = ctx.createLinearGradient(0, projY(0, 0.14), 0, projY(0, 0));
-      gf.addColorStop(0, '#b9b6ae'); gf.addColorStop(1, '#7d7a74');
+      const gf = curbFaceGrad();   // one gradient per frame, shared by all kerb segments (same on screen for every z)
       quad([P(x, 0, za), P(x, 0.14, za), P(x, 0.14, zb), P(x, 0, zb)], gf);
       // top surface
       quad([P(x, 0.14, za), P(xo, 0.14, za), P(xo, 0.14, zb), P(x, 0.14, zb)], '#cfccc4');
@@ -329,8 +383,7 @@ function drawCurbs() {
         quad([P(xa, 0.123, za), P(xe, 0.123, za), P(xe, 0.123, zb), P(xa, 0.123, zb)], 'rgba(0,0,0,' + (0.24 - 0.08 * q).toFixed(2) + ')'); }
       continue;
     }
-    const g = ctx.createLinearGradient(x1, 0, x2, 0);
-    g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    const g = bldShadowGrad(s, x1, x2);   // one horizontal gradient per side and frame, shared by all segments
     quad([P(xb, 0.123, za), P(xs, 0.123, za), P(xs, 0.123, zb), P(xb, 0.123, zb)], g);
   }
   xsKerbs(); // rounded corners and cross street kerbs

@@ -15,9 +15,10 @@ let bakeBytes = 0, bakeEnv = '';
 let bakeWarmEnv = '', bakeWarmJobs = [];
 function bakeWarmList() {
   const J = [];
-  J.push(() => xsSuvSprite(1e9), () => xsAmbSprite(1e9));
+  // intersection vehicle shadows + SUV headlight beams first: baked right away in the menu, long before the first intersection
   for (const t of ['suv', 'ambulance']) for (const d of [1, -1]) J.push(() => xsVehShadowSprite(t, d));
   J.push(() => xsSuvBeamSprite(1), () => xsSuvBeamSprite(-1));
+  J.push(() => xsSuvSprite(1e9), () => xsAmbSprite(1e9));
   J.push(() => cvSprites());                                           // blind-bend warning sign + chevron boards (curve.js)
   for (const j of mkJobs()) J.push(j);                                // farmers' market sprites (market.js): goods, figures, gate, bunting
   J.push(odoSprites, softShadowSprite, helmetSprite);
