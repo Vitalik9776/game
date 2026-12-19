@@ -43,6 +43,38 @@ function quad(pts, fill) {
   ctx.fillStyle = fill; ctx.fill();
 }
 function P(x, y, z) { return [x, y, z]; }
+// batched quads: many same-colour world quads in ONE path + ONE fill (windows of a building). Layers are flushed in insertion order,
+// so the draw order between colours stays as with separate quad() calls (the quads of one layer never overlap each other).
+// window batch: fixed slots (draw order = slot order), projected points go into preallocated typed arrays, so batching a building
+// allocates nothing beyond what quad() did (no Map, no string keys, no retained point lists, no sort)
+const WB_FILL = ['rgba(0,0,0,0.10)', '#e6e1d6', '#f3d488', '#4f6882', '#edc162', '#3c5269', '#ffe39e', '#7892ad',
+  'rgba(255,255,255,0.22)', '#dedad0', '#d6d0c3', 'rgba(0,0,0,0.25)'];
+const WB_N = WB_FILL.length, WB_CAP = 16384, WB_PCAP = 2048;
+const WB_XY = [], WB_VC = [], WB_LEN = new Int32Array(WB_N), WB_PN = new Int32Array(WB_N);
+for (let i = 0; i < WB_N; i++) { WB_XY.push(new Float32Array(WB_CAP)); WB_VC.push(new Uint16Array(WB_PCAP)); }
+function wbAdd(slot, pts) {
+  let cp = clipNear(pts);
+  if (cp.length < 3) return;
+  if (CV.on) cp = cvSubdiv(cp);
+  if (WB_LEN[slot] + cp.length * 2 > WB_CAP || WB_PN[slot] >= WB_PCAP) wbFlush();
+  const xy = WB_XY[slot]; let o = WB_LEN[slot];
+  for (let i = 0; i < cp.length; i++) { const q = projW(cp[i]); xy[o++] = q[0]; xy[o++] = q[1]; }
+  WB_LEN[slot] = o; WB_VC[slot][WB_PN[slot]++] = cp.length;
+}
+function wbFlush() {
+  for (let s = 0; s < WB_N; s++) {
+    const n = WB_PN[s]; if (!n) continue;
+    const xy = WB_XY[s], vc = WB_VC[s]; let o = 0;
+    ctx.beginPath();
+    for (let p = 0; p < n; p++) {
+      const k = vc[p]; ctx.moveTo(xy[o], xy[o + 1]); o += 2;
+      for (let i = 1; i < k; i++, o += 2) ctx.lineTo(xy[o], xy[o + 1]);
+      ctx.closePath();
+    }
+    ctx.fillStyle = WB_FILL[s]; ctx.fill();
+    WB_PN[s] = 0; WB_LEN[s] = 0;
+  }
+}
 function rr(x, y, w, h, r) {
   r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
   ctx.beginPath();
@@ -56,10 +88,14 @@ function shadow(x, z, rx, alpha) {
   ctx.restore();
 }
 
+let skyG = null, skyKey = -1;
 function drawBackground() {
   // sky
-  const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 10);
-  sky.addColorStop(0, '#3a6fd8'); sky.addColorStop(0.6, '#7fb3f0'); sky.addColorStop(1, '#f6d7a7');
+  if (!skyG || skyKey !== horizonY) {   // static screen-size gradient: rebuilt only on resize
+    skyKey = horizonY; skyG = ctx.createLinearGradient(0, 0, 0, horizonY + 10);
+    skyG.addColorStop(0, '#3a6fd8'); skyG.addColorStop(0.6, '#7fb3f0'); skyG.addColorStop(1, '#f6d7a7');
+  }
+  const sky = skyG;
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, VIS_HORIZON + 12);
 
   // sun
@@ -401,6 +437,7 @@ function shade(hex, k) {
 }
 
 const WIN_LOD_PX = 6;
+const BLD_GRAD_PX = 7;   // css px: a ground-floor detail gradient shorter than this is drawn as its flat mean colour
 function drawBuilding(b, side) {
   const sw = ROAD_HALF + SW_W;
   const xf = side * sw;
@@ -453,7 +490,9 @@ function drawBuilding(b, side) {
     quad([P(xl, h + 0.0, z0), P(xl, h + 0.02, z0), P(xl, h + 0.02, z1), P(xl, h + 0.0, z1)], 'rgba(255,255,255,0.25)');
   }
 
-  // windows with frames, sills, glass reflection
+  // windows with frames, sills, glass reflection: all panes of the building are collected per layer + colour and filled with ONE
+  // beginPath / fill each (was one fill per pane piece: ~10 per near window, 20-40 windows per house)
+  const Q = (fill, layer, pts) => wbAdd(WB_FILL.indexOf(fill, layer === 0 ? 0 : 1), pts);
   const floors = Math.max(1, Math.floor((h - 1.2) / 1.35));
   const cols = Math.max(1, Math.floor(b.len / 1.35));
   const stepZ = b.len / cols;
@@ -462,51 +501,56 @@ function drawBuilding(b, side) {
     const wh = 0.85;
     if (y0 + wh > h - 0.35) break;
     // floor ledge line
-    quad([P(xin, y0 - 0.2, z0), P(xin, y0 - 0.16, z0), P(xin, y0 - 0.16, z1), P(xin, y0 - 0.2, z1)], 'rgba(0,0,0,0.10)');
+    Q('rgba(0,0,0,0.10)', 0, [P(xin, y0 - 0.2, z0), P(xin, y0 - 0.16, z0), P(xin, y0 - 0.16, z1), P(xin, y0 - 0.2, z1)]);
     for (let c = 0; c < cols; c++) {
       const wz0 = z0 + c * stepZ + stepZ * 0.27, wz1 = z0 + (c + 1) * stepZ - stepZ * 0.27;
       const rnd = hsh(b.id * 13 + fl * 7 + c);
       const lit = rnd > 0.82;
       const fw = 0.05;
       // outer frame / reveal
-      quad([P(xin, y0 - fw, wz0 - fw), P(xin, y0 + wh + fw, wz0 - fw), P(xin, y0 + wh + fw, wz1 + fw), P(xin, y0 - fw, wz1 + fw)], '#e6e1d6');
+      Q('#e6e1d6', 1, [P(xin, y0 - fw, wz0 - fw), P(xin, y0 + wh + fw, wz0 - fw), P(xin, y0 + wh + fw, wz1 + fw), P(xin, y0 - fw, wz1 + fw)]);
       // far windows (glass under WIN_LOD_PX css px tall): one flat pane - the gradient, reflection clip, mullions and sill are sub-pixel there,
       // and drawing them for the ~500 far windows was the biggest per-frame cost of the whole scene
       if (wh * scaleX * persp((wz0 + wz1) / 2) < WIN_LOD_PX) {
-        quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], lit ? '#f3d488' : '#4f6882');
+        Q(lit ? '#f3d488' : '#4f6882', 2, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)]);
         continue;
       }
       // glass (2-tone flat fill instead of per-window LinearGradient + geometric diagonal reflection without save/clip/restore)
       const ym = y0 + wh * 0.52;
       if (lit) {
-        quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], '#edc162');
-        quad([P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)], '#ffe39e');
+        Q('#edc162', 2, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)]);
+        Q('#ffe39e', 3, [P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)]);
       } else {
-        quad([P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)], '#3c5269');
-        quad([P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)], '#7892ad');
+        Q('#3c5269', 2, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)]);
+        Q('#7892ad', 3, [P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)]);
         const wm = (wz0 + wz1) / 2;
         const b0 = Math.max(wz0, wm - 0.16), b1 = Math.min(wz1, wm - 0.05);
         const t0 = Math.max(wz0, wm + 0.03), t1 = Math.min(wz1, wm + 0.14);
         if (b1 > b0 && t1 > t0) {
-          quad([P(xin, y0, b0), P(xin, y0 + wh, t0), P(xin, y0 + wh, t1), P(xin, y0, b1)], 'rgba(255,255,255,0.22)');
+          Q('rgba(255,255,255,0.22)', 4, [P(xin, y0, b0), P(xin, y0 + wh, t0), P(xin, y0 + wh, t1), P(xin, y0, b1)]);
         }
       }
       // mullion
       const wm2 = (wz0 + wz1) / 2;
-      quad([P(xin, y0, wm2 - 0.015), P(xin, y0 + wh, wm2 - 0.015), P(xin, y0 + wh, wm2 + 0.015), P(xin, y0, wm2 + 0.015)], '#dedad0');
-      quad([P(xin, y0 + wh * 0.62 - 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz1), P(xin, y0 + wh * 0.62 - 0.012, wz1)], '#dedad0');
+      Q('#dedad0', 5, [P(xin, y0, wm2 - 0.015), P(xin, y0 + wh, wm2 - 0.015), P(xin, y0 + wh, wm2 + 0.015), P(xin, y0, wm2 + 0.015)]);
+      Q('#dedad0', 5, [P(xin, y0 + wh * 0.62 - 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz1), P(xin, y0 + wh * 0.62 - 0.012, wz1)]);
       // sill
-      quad([P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw, wz0 - fw - 0.04), P(xin, y0 - fw, wz1 + fw + 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04)], '#d6d0c3');
-      quad([P(xin, y0 - fw - 0.08, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04), P(xin, y0 - fw - 0.08, wz1 + fw + 0.04)], 'rgba(0,0,0,0.25)');
+      Q('#d6d0c3', 6, [P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw, wz0 - fw - 0.04), P(xin, y0 - fw, wz1 + fw + 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04)]);
+      Q('rgba(0,0,0,0.25)', 7, [P(xin, y0 - fw - 0.08, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04), P(xin, y0 - fw - 0.08, wz1 + fw + 0.04)]);
     }
   }
+  wbFlush();
+
   // ground floor
   const dz = z0 + b.len * 0.5;
   if (b.shop) {
     // shopfront with frame
     quad([P(xin, 0.28, z0 + 0.3), P(xin, 1.12, z0 + 0.3), P(xin, 1.12, z1 - 0.3), P(xin, 0.28, z1 - 0.3)], '#3a3128');
-    const sg = ctx.createLinearGradient(0, projY(dz, 1.05), 0, projY(dz, 0.34));
-    sg.addColorStop(0, '#9fb3c4'); sg.addColorStop(0.5, '#5d7386'); sg.addColorStop(1, '#3b4a58');
+    let sg = '#5f7588';   // far: flat mean colour (the gradient spans only a few px there)
+    if (projY(dz, 0.34) - projY(dz, 1.05) > BLD_GRAD_PX) {
+      sg = ctx.createLinearGradient(0, projY(dz, 1.05), 0, projY(dz, 0.34));
+      sg.addColorStop(0, '#9fb3c4'); sg.addColorStop(0.5, '#5d7386'); sg.addColorStop(1, '#3b4a58');
+    }
     quad([P(xin, 0.34, z0 + 0.38), P(xin, 1.05, z0 + 0.38), P(xin, 1.05, z1 - 0.38), P(xin, 0.34, z1 - 0.38)], sg);
     // reflections
     ctx.save(); ctx.globalAlpha = 0.18;
@@ -525,8 +569,11 @@ function drawBuilding(b, side) {
   } else {
     // door with frame and step
     quad([P(xin, 0.12, dz - 0.42), P(xin, 1.02, dz - 0.42), P(xin, 1.02, dz + 0.42), P(xin, 0.12, dz + 0.42)], '#d9d3c6');
-    const dg = ctx.createLinearGradient(0, projY(dz, 0.98), 0, projY(dz, 0.12));
-    dg.addColorStop(0, shade(b.door, 1.15)); dg.addColorStop(1, shade(b.door, 0.8));
+    let dg = shade(b.door, 0.97);
+    if (projY(dz, 0.12) - projY(dz, 0.98) > BLD_GRAD_PX) {
+      dg = ctx.createLinearGradient(0, projY(dz, 0.98), 0, projY(dz, 0.12));
+      dg.addColorStop(0, shade(b.door, 1.15)); dg.addColorStop(1, shade(b.door, 0.8));
+    }
     quad([P(xin, 0.12, dz - 0.34), P(xin, 0.98, dz - 0.34), P(xin, 0.98, dz + 0.34), P(xin, 0.12, dz + 0.34)], dg);
     quad([P(xin, 0.52, dz - 0.26), P(xin, 0.9, dz - 0.26), P(xin, 0.9, dz + 0.26), P(xin, 0.52, dz + 0.26)], 'rgba(180,200,215,0.55)');
     // canopy above door
@@ -536,8 +583,11 @@ function drawBuilding(b, side) {
       for (const [wa, wb] of [[z0 + 0.4, dz - 0.75], [dz + 0.75, z1 - 0.4]]) {
         if (wb - wa < 0.3) continue;
         quad([P(xin, 0.38, wa - 0.04), P(xin, 1.0, wa - 0.04), P(xin, 1.0, wb + 0.04), P(xin, 0.38, wb + 0.04)], '#e6e1d6');
-        const wg = ctx.createLinearGradient(0, projY((wa + wb) / 2, 0.96), 0, projY((wa + wb) / 2, 0.42));
-        wg.addColorStop(0, '#8ea6bf'); wg.addColorStop(1, '#2f4156');
+        const wzm = (wa + wb) / 2; let wg = '#5f7489';
+        if (projY(wzm, 0.42) - projY(wzm, 0.96) > BLD_GRAD_PX) {
+          wg = ctx.createLinearGradient(0, projY(wzm, 0.96), 0, projY(wzm, 0.42));
+          wg.addColorStop(0, '#8ea6bf'); wg.addColorStop(1, '#2f4156');
+        }
         quad([P(xin, 0.42, wa), P(xin, 0.96, wa), P(xin, 0.96, wb), P(xin, 0.42, wb)], wg);
       }
     }
