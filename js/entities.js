@@ -290,6 +290,18 @@ function igGradient(x0, y0, x1, y1) {
   return g;
 }
 
+// pre-baked glows of likes / energies (bake.js warms them in the menu): one drawImage instead of a radial gradient per pick-up per frame
+let likeGlowCv = null, energyGlowCv = null;
+function glowSprite(r0, stops) {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), g = c.createRadialGradient(S / 2, S / 2, S / 2 * r0, S / 2, S / 2, S / 2);
+  for (const [t, col] of stops) g.addColorStop(t, col);
+  c.fillStyle = g; c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.fill();
+  return cv;
+}
+function likeGlowSprite() { return likeGlowCv || (likeGlowCv = glowSprite(0.6 / 1.9, [[0, 'rgba(255,90,170,0.35)'], [1, 'rgba(255,90,170,0)']])); }
+function energyGlowSprite() { return energyGlowCv || (energyGlowCv = glowSprite(0.3 / 1.8, [[0, 'rgba(120,255,90,0.55)'], [0.5, 'rgba(120,255,90,0.22)'], [1, 'rgba(120,255,90,0)']])); }
+
 // Like: white heart on a pink/purple gradient rounded badge (Instagram-like look, not the logo)
 function drawLike(c) {
   const p = persp(c.z);
@@ -297,9 +309,7 @@ function drawLike(c) {
   const r = 0.32 * scaleX * p;
   softShadow(c.x, c.z, 0.3, 0.12, 0.35);
   ctx.save();
-  const lg = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.9);
-  lg.addColorStop(0, 'rgba(255,90,170,0.35)'); lg.addColorStop(1, 'rgba(255,90,170,0)');
-  ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(x, y, r * 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.drawImage(likeGlowSprite(), x - r * 1.9, y - r * 1.9, r * 3.8, r * 3.8);   // pre-baked glow (was a radial gradient per like per frame)
   rr(x - r, y - r, 2 * r, 2 * r, r * 0.55);
   ctx.fillStyle = igGradient(x - r, y + r, x + r, y - r); ctx.fill();
   ctx.lineWidth = Math.max(1, r * 0.08); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.stroke();
@@ -395,12 +405,8 @@ function drawEnergy(e) {
   const pulse = 1 + 0.08 * Math.sin(e.t * 2);
   softShadow(e.x, e.z, 0.3, 0.12, 0.35);
   ctx.save();
-  const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 1.8 * pulse);
-  g.addColorStop(0, 'rgba(120,255,90,0.55)');
-  g.addColorStop(0.5, 'rgba(120,255,90,0.22)');
-  g.addColorStop(1, 'rgba(120,255,90,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(x, y, r * 1.8 * pulse, 0, Math.PI * 2); ctx.fill();
+  const gr = r * 1.8 * pulse;
+  ctx.drawImage(energyGlowSprite(), x - gr, y - gr, 2 * gr, 2 * gr);   // pre-baked glow (inner radius 1/6 of the outer, as before)
   const img = SPRITES.energy;
   if (img && img.complete && img.naturalWidth) {
     const h = 2 * r * 1.25;

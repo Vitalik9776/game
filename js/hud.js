@@ -133,10 +133,6 @@ function render() {
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // fog at horizon to blend far objects
-  const fog = ctx.createLinearGradient(0, horizonY - 2, 0, horizonY + (groundY - horizonY) * 0.18);
-  fog.addColorStop(0, 'rgba(246,215,167,0.0)'); fog.addColorStop(1, 'rgba(246,215,167,0)');
-  ctx.fillStyle = fog;
 
   if (drunkK > 0 && (state === STATE.PLAY || state === STATE.OVER)) {
     ctx.fillStyle = 'rgba(150,70,200,' + (0.10 * drunkK).toFixed(3) + ')';

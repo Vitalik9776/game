@@ -22,6 +22,7 @@ function bakeWarmList() {
   J.push(() => cvSprites());                                           // blind-bend warning sign + chevron boards (curve.js)
   for (const j of mkJobs()) J.push(j);                                // farmers' market sprites (market.js): goods, figures, gate, bunting
   J.push(odoSprites, softShadowSprite, helmetSprite);
+  J.push(likeGlowSprite, energyGlowSprite);                         // glows of likes / energies (entities.js)
   // rasterize the glyphs of in-game texts once: the first strokeText / fillText of a font size costs up to ~10 ms on a phone
   const glyphs = (list) => () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 8;
