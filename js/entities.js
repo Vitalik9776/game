@@ -305,10 +305,34 @@ function energyGlowSprite() { return energyGlowCv || (energyGlowCv = glowSprite(
 // Like: white heart on a pink/purple gradient rounded badge (Instagram-like look, not the logo)
 function drawLike(c) {
   const p = persp(c.z);
-  const x = sx(c.x, c.z), y = projY(c.z, 0.8 + Math.sin(c.t) * 0.06);
+  const ly = c.fly ? c.fy : 0.8 + Math.sin(c.t) * 0.06;
+  const x = sx(c.x, c.z), y = projY(c.z, ly);
   const r = 0.32 * scaleX * p;
-  softShadow(c.x, c.z, 0.3, 0.12, 0.35);
+  if (!c.fly) softShadow(c.x, c.z, 0.3, 0.12, 0.35);
+  else softShadow(c.x, c.z, 0.24, 0.09, 0.18);
   ctx.save();
+  // Virál magnet flight trail: sleek tapered pink-gold comet tail (narrows & fades smoothly to tip; zero per-frame gradients)
+  if (c.fly && c.tr && c.trN > 0) {
+    const n = c.trN, tr = c.tr;
+    ctx.lineCap = 'round';
+    let px = x, py = y;
+    for (let i = 0; i < n; i++) {
+      const tz = tr[i * 3 + 2];
+      const tx = sx(tr[i * 3], tz), ty = projY(tz, tr[i * 3 + 1]);
+      const k = (n - i) / n;   // 1 near the like -> 1/n at the tail tip
+      const k2 = k * k;
+      ctx.globalAlpha = 0.36 * k2;
+      ctx.strokeStyle = '#ff4db8';
+      ctx.lineWidth = Math.max(1.2, r * 1.05 * k);
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.globalAlpha = 0.62 * k2;
+      ctx.strokeStyle = '#ffe999';
+      ctx.lineWidth = Math.max(0.8, r * 0.38 * k);
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+      px = tx; py = ty;
+    }
+    ctx.globalAlpha = 1;
+  }
   ctx.drawImage(likeGlowSprite(), x - r * 1.9, y - r * 1.9, r * 3.8, r * 3.8);   // pre-baked glow (was a radial gradient per like per frame)
   rr(x - r, y - r, 2 * r, 2 * r, r * 0.55);
   ctx.fillStyle = igGradient(x - r, y + r, x + r, y - r); ctx.fill();
@@ -389,8 +413,112 @@ function helmetSprite() {
   return (helmetCv = cv);
 }
 
-// Energy pickup: realistic glowing power bank sprite (or rare road helmet when e.helmet is true)
+// Virál power-up magnet sprite (baked once to an offscreen canvas, pre-warmed in bake.js; zero per-frame gradients)
+let magnetCv = null, viralAuraCv = null;
+function magnetSprite() {
+  if (magnetCv) return magnetCv;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+  const c = cv.getContext('2d');
+  // soft viral pink-magenta aura baked right into the sprite
+  const au = c.createRadialGradient(64, 64, 14, 64, 64, 60);
+  au.addColorStop(0, 'rgba(255,95,190,0.72)');
+  au.addColorStop(0.55, 'rgba(255,50,150,0.28)');
+  au.addColorStop(1, 'rgba(255,50,150,0)');
+  c.fillStyle = au; c.beginPath(); c.arc(64, 64, 60, 0, Math.PI * 2); c.fill();
+
+  c.save();
+  c.translate(64, 66);
+  c.rotate(-0.28);   // lively arcade tilt
+
+  // horseshoe magnet path (U-shape opening upward)
+  const uPath = () => {
+    c.beginPath();
+    c.moveTo(-26, -28);
+    c.lineTo(-26, 4);
+    c.arc(0, 4, 26, Math.PI, 0, true);
+    c.lineTo(26, -28);
+    c.lineTo(10, -28);
+    c.lineTo(10, 4);
+    c.arc(0, 4, 10, 0, Math.PI, false);
+    c.lineTo(-10, -28);
+    c.closePath();
+  };
+
+  // viral pink-red gradient body
+  const bg = c.createLinearGradient(-26, -28, 26, 30);
+  bg.addColorStop(0, '#ff3385');
+  bg.addColorStop(0.5, '#ff2667');
+  bg.addColorStop(1, '#b81268');
+  uPath();
+  c.fillStyle = bg; c.fill();
+
+  // silver metallic pole tips + glossy arch highlight clipped to magnet body
+  c.save();
+  uPath();
+  c.clip();
+  const tipG = c.createLinearGradient(-26, -28, 26, -10);
+  tipG.addColorStop(0, '#f7f9fc');
+  tipG.addColorStop(0.55, '#cfd8e6');
+  tipG.addColorStop(1, '#98a6ba');
+  c.fillStyle = tipG;
+  c.fillRect(-28, -30, 56, 17);
+  // dark seam below pole tips
+  c.fillStyle = '#1b1233';
+  c.fillRect(-28, -13, 56, 3.5);
+  // glossy highlight along left leg & arch
+  c.strokeStyle = 'rgba(255,255,255,0.45)';
+  c.lineWidth = 4; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-20, -6); c.lineTo(-20, 4); c.arc(0, 4, 20, Math.PI, Math.PI * 0.62, true); c.stroke();
+  c.restore();
+
+  // crisp dark outline
+  uPath();
+  c.lineWidth = 4.5; c.strokeStyle = '#1b1233'; c.lineJoin = 'round'; c.stroke();
+
+  // golden-white magnetic waves & mini sparkles above the poles
+  c.strokeStyle = '#ffe566'; c.lineWidth = 3; c.lineCap = 'round';
+  c.beginPath(); c.arc(0, -30, 12, Math.PI * 1.18, Math.PI * 1.82); c.stroke();
+  c.strokeStyle = 'rgba(255,245,190,0.85)'; c.lineWidth = 2.4;
+  c.beginPath(); c.arc(0, -31, 19, Math.PI * 1.24, Math.PI * 1.76); c.stroke();
+  // tiny white-gold sparkle stars
+  const star = (sx0, sy0, sr) => {
+    c.fillStyle = '#fff9d6';
+    c.fillRect(sx0 - sr, sy0 - 1.2, sr * 2, 2.4);
+    c.fillRect(sx0 - 1.2, sy0 - sr, 2.4, sr * 2);
+  };
+  star(-33, -24, 5); star(33, -18, 4.5); star(0, -48, 4);
+  c.restore();
+  return (magnetCv = cv);
+}
+
+// Soft pulsing aura sprite drawn behind the rider while Virál is active (single drawImage, zero per-frame gradients)
+function viralAuraSprite() {
+  if (viralAuraCv) return viralAuraCv;
+  const S = 192, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), h = S / 2;
+  const g = c.createRadialGradient(h, h, h * 0.12, h, h, h);
+  g.addColorStop(0, 'rgba(255,155,220,0.34)');
+  g.addColorStop(0.45, 'rgba(255,65,175,0.28)');
+  g.addColorStop(0.75, 'rgba(255,190,90,0.14)');
+  g.addColorStop(1, 'rgba(255,65,175,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(h, h, h, 0, Math.PI * 2); c.fill();
+  // subtle luminous outer ring
+  c.strokeStyle = 'rgba(255,170,230,0.26)';
+  c.lineWidth = 3;
+  c.beginPath(); c.arc(h, h, h * 0.72, 0, Math.PI * 2); c.stroke();
+  return (viralAuraCv = cv);
+}
+
+// Energy pickup: realistic glowing power bank sprite (or rare road helmet / Virál magnet)
 function drawEnergy(e) {
+  if (e.viral) {
+    const p = persp(e.z), u = scaleX * p;
+    const x = sx(e.x, e.z), y = projY(e.z, 0.78 + Math.sin(e.t) * 0.09);
+    const sz = 1.48 * u * (1 + 0.05 * Math.sin(e.t * 2));
+    softShadow(e.x, e.z, 0.34, 0.13, 0.4);
+    ctx.drawImage(magnetSprite(), x - sz / 2, y - sz / 2, sz, sz);
+    return;
+  }
   if (e.helmet) {
     const p = persp(e.z), u = scaleX * p;
     const x = sx(e.x, e.z), y = projY(e.z, 0.78 + Math.sin(e.t) * 0.09);
@@ -418,11 +546,18 @@ function drawEnergy(e) {
 
 function drawParticles() {
   for (const p of particles) {
-    const x = sx(p.x, Math.max(-1, p.z)), y = projY(Math.max(-1, p.z), p.y);
-    ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+    const pz = Math.max(-1, p.z);
+    const x = sx(p.x, pz), y = projY(pz, p.y);
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2.4));
     ctx.fillStyle = p.col;
-    const s = Math.max(2, 0.06 * scaleX * persp(Math.max(-1, p.z)));
-    ctx.fillRect(x - s / 2, y - s / 2, s, s);
+    const s = Math.max(2, 0.06 * scaleX * persp(pz));
+    if (p.sparkle) {
+      const r = s * 1.85, t = Math.max(1.4, s * 0.42);
+      ctx.fillRect(x - r, y - t / 2, r * 2, t);
+      ctx.fillRect(x - t / 2, y - r, t, r * 2);
+    } else {
+      ctx.fillRect(x - s / 2, y - s / 2, s, s);
+    }
   }
   ctx.globalAlpha = 1;
 }

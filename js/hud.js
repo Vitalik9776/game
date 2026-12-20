@@ -58,6 +58,7 @@ function drawHUDInner() {
   // Centred at one third of the screen height, 80 % of the screen width, label centred above it; a second one goes below.
   if (state === STATE.PLAY) {
     let row = 0;
+    if (viralT > 0) debuffBar('VIRÁL', '#ff9ae0', '#d91b7a', '#ff5eb8', viralT, VIRAL_T, row++, 'magnet');
     if (drunkT > 0) debuffBar('Opilost', '#e0b3ff', '#8e44d6', '#f0a23a', drunkT, DEBUFF_T, row++);
     if (brocT > 0) debuffBar('Brokolice', '#b6f29a', '#2f7f2a', '#9be15d', brocT, BROC_T, row++);
     if (slipT > 0) {
@@ -66,11 +67,19 @@ function drawHUDInner() {
     }
   }
 }
-function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row) {
+function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row, icon) {
   const dw = W * 0.8, dh = Math.max(24, Math.min(40, dw * 0.045));
   const dx = (W - dw) / 2, dy = H / 3 - 1.5 * dh - safeTop - dh / 2 + row * dh * 2.4; // centre 1.5 bar heights above H/3
   const dk = dh / 16; // scale of radii and insets relative to the original 16 px bar
-  text(label, W / 2, dy - dh * 0.55, dh * 0.75, labelCol, 'center');
+  if (icon === 'magnet') {
+    const isz = dh * 1.15;
+    ctx.font = '700 ' + (dh * 0.75) + 'px ' + FONT;
+    const tw = ctx.measureText(label).width;
+    ctx.drawImage(magnetSprite(), W / 2 - tw / 2 - isz * 0.92, dy - dh * 0.55 - isz * 0.52, isz, isz);
+    text(label, W / 2 + isz * 0.25, dy - dh * 0.55, dh * 0.75, labelCol, 'center');
+  } else {
+    text(label, W / 2, dy - dh * 0.55, dh * 0.75, labelCol, 'center');
+  }
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(dx - 2, dy - 2, dw + 4, dh + 4, 5 * dk); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.min(3, 1.5 * dk); rr(dx, dy, dw, dh, 4 * dk); ctx.stroke();
   const g = ctx.createLinearGradient(dx, 0, dx + dw, 0);
@@ -118,6 +127,15 @@ function render() {
     else if (it.kind === 6) cvClip(o.x, o.z, 0.9, () => cvDrawSign(o));
     else if (it.kind === 7) xsDrawSignal(it);
     else {
+      if (viralK > 0 && state === STATE.PLAY) {
+        const pu = scaleX * persp(0);
+        const ax = sx(player.x, 0), ay = projY(0, 0.92 + player.jumpY);
+        const ar = 1.48 * pu * (1 + 0.06 * Math.sin(time * 7));
+        ctx.save();
+        ctx.globalAlpha = viralK * (0.82 + 0.14 * Math.sin(time * 5));
+        ctx.drawImage(viralAuraSprite(), ax - ar, ay - ar, 2 * ar, 2 * ar);
+        ctx.restore();
+      }
       if (invulnT > 0 && Math.floor(time * 14) % 2) ctx.globalAlpha = 0.35; // blink while the helmet protects
       drawPlayer();
       ctx.globalAlpha = 1;
