@@ -6,6 +6,7 @@ let distance = 0, likeCount = 0, score = 0;
 let speed = 0, baseSpeed = 9, maxSpeed = 26;
 let energies = [], floats = [];
 let helmetLastCycle = 0;      // last block cycle that spawned a road helmet (0 = none yet; cycle 0 never spawns)
+let viralLastBlock = -99, viralCycle = -1, viralCycleCount = 0; // magnet (Virál) spawn cadence
 let spawnTimer = 0, rowCount = 0;
 let time = 0, overTimer = 0, shake = 0;
 let battery = 100, overReason = '';
@@ -23,6 +24,9 @@ const OIL_T = 2.5;            // seconds
 const SLIP_LANE_T = 0.55;     // s per lane change while slipping (normally LANE_CHANGE_T = 0.16)
 let slipT = 0;
 let slipBanana = false;      // the current slip comes from a banana peel (market), not an oil stain
+// Virál power-up (like magnet): pulls nearby likes from all lanes toward the rider
+const VIRAL_T = 7.5;          // seconds
+let viralT = 0, viralK = 0;   // remaining time, 0..1 eased aura intensity
 let invulnT = 0;              // s of invulnerability after a helmet saved the rider
 let countdown = 0;            // s left of the 3-2-1 countdown after resuming from pause
 let overShown = false, newBest = false;
@@ -46,8 +50,9 @@ function reset() {
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
-  drunkT = 0; drunkK = 0; slipT = 0; slipBanana = false; brocT = 0; brocK = 0;
+  drunkT = 0; drunkK = 0; slipT = 0; slipBanana = false; brocT = 0; brocK = 0; viralT = 0; viralK = 0;
   invulnT = 0; countdown = 0; likesBanked = 0; distBanked = 0; helmetLastCycle = 0;
+  viralLastBlock = -99; viralCycle = -1; viralCycleCount = 0;
   resetRiderAnim();
 }
 
@@ -73,6 +78,7 @@ function reviveGame() {
   resetRiderAnim();                                                  // upright on the scooter again
   shake = 0; overTimer = 0; overReason = ''; overShown = false; newBest = false; touch = null;
   save.stats.revives++; persist();
+  viralT = 0; viralK = 0; for (const c of likes) { c.fly = false; c.trN = 0; }
   invulnT = 1.5;                                                     // same as after a helmet save (logic.js)
   state = STATE.PLAY; countdown = 1.5;                               // same as resumeGame()
   syncUI();

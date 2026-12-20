@@ -117,7 +117,10 @@ function spawnRow() {
     energies.push({ lane: l, x: laneX(l), z: ez, got: false, t: Math.random() * 6 });
   } else {
     // rare road helmet: never in the first cycle (blocks 0..11), at most 1 per cycle from cycle 1 on (~60 % chance per cycle)
-    const curCycle = Math.floor((distance + z) / (ENV_CYCLE_LEN * XS_BLOCK_ROWS * 6));
+    const blockLen = XS_BLOCK_ROWS * 6;
+    const curBlock = Math.floor((distance + z) / blockLen);
+    const curCycle = Math.floor(curBlock / ENV_CYCLE_LEN);
+    let spawnedSpecial = false;
     if (curCycle >= 1 && curCycle > helmetLastCycle && Math.random() < 0.025) {
       const free = ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l) && !obstacles.some(o => o.lane === l && o.z < z - 0.5 && o.z > z - 13));
       const pool = free.length ? free : ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l && blocksLane(c)));
@@ -125,6 +128,23 @@ function spawnRow() {
         const l = pool[Math.floor(Math.random() * pool.length)];
         energies.push({ lane: l, x: laneX(l), z: z - 7.5, got: false, t: Math.random() * 6, helmet: true });
         helmetLastCycle = curCycle;
+        spawnedSpecial = true;
+      }
+    }
+    // Virál (like magnet): rarer than energy, more frequent than helmet — from block 3 onward, at most 3 per 12-block cycle, min 3 blocks apart
+    if (!spawnedSpecial) {
+      if (curCycle !== viralCycle) { viralCycle = curCycle; viralCycleCount = 0; }
+      if (curBlock >= 3 && viralCycleCount < 3 && curBlock - viralLastBlock >= 3 && Math.random() < 0.08) {
+        const free = ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l) && !obstacles.some(o => o.lane === l && o.z < z - 0.5 && o.z > z - 13));
+        const pool = free.length ? free : ROAD_LANES.filter(l => !keeps.includes(l) && !chosen.some(c => c.lane === l && blocksLane(c)));
+        if (pool.length) {
+          const ez0 = z - 7.5, likeAt = (l, e) => likes.some(c => c.lane === l && Math.abs(c.z - e) < 1.2 && !c.got);
+          const clean = pool.filter(q => !likeAt(q, ez0));
+          const l = (clean.length ? clean : pool)[Math.floor(Math.random() * (clean.length ? clean.length : pool.length))];
+          energies.push({ lane: l, x: laneX(l), z: ez0, got: false, t: Math.random() * 6, viral: true });
+          viralLastBlock = curBlock;
+          viralCycleCount++;
+        }
       }
     }
   }
@@ -142,7 +162,7 @@ function update(dt) {
 
   // particles always
   for (const p of particles) {
-    p.life -= dt; p.vy -= 14 * dt;
+    p.life -= dt; p.vy -= (p.sparkle ? 3.5 : 14) * dt;
     p.x += p.vx * dt * 0.3; p.y += p.vy * dt; p.z += p.vz * dt;
   }
   particles = particles.filter(p => p.life > 0);
@@ -167,6 +187,8 @@ function update(dt) {
   speed *= 1 - (1 - DEBUFF_SLOW) * drunkK;
   if (brocT > 0) brocT = Math.max(0, brocT - dt);                 // broccoli: head grows in / shrinks back in 0.4 s
   brocK = brocT > 0 ? Math.min(1, brocK + dt / 0.4) : Math.max(0, brocK - dt / 0.4);
+  if (viralT > 0) viralT = Math.max(0, viralT - dt);               // Virál magnet aura eases in/out in 0.35 s
+  viralK = viralT > 0 ? Math.min(1, viralK + dt / 0.35) : Math.max(0, viralK - dt / 0.35);
   const dz = speed * dt;
   battery -= BATT_DRAIN * (1 - 0.05 * save.batt) * dt;
   if (battery <= 0) { battery = 0; gameOver('Došla baterie!'); return; }
@@ -206,7 +228,46 @@ function update(dt) {
   for (const o of obstacles) o.z -= dz;
   trafficUpdate(dt); // oncoming cars: spawn / move
   xsAmbUpdate(dt);   // vehicle crossing at an intersection: spawn / move
-  for (const c of likes) { c.z -= dz; c.t += dt * 6; }
+  for (const c of likes) {
+    c.t += dt * 6;
+    if (!c.fly && viralT > 0 && !c.got && c.z <= 24 && c.z > -0.8) {
+      c.fly = true;
+      c.fy = 0.8 + Math.sin(c.t) * 0.06;
+      c.ft = 0; c.trT = 0; c.spT = 0;
+      c.tr = new Float32Array(15);   // 5 world-space trail points (x, y, z), updated in place with zero per-frame allocations
+      c.trN = 0;
+    }
+    if (c.fly) {
+      c.trT += dt;
+      if (c.trT >= 0.017 || c.trN === 0) {
+        c.trT = 0;
+        const tr = c.tr;
+        for (let i = 11; i >= 0; i--) tr[i + 3] = tr[i];
+        tr[0] = c.x; tr[1] = c.fy; tr[2] = c.z;
+        if (c.trN < 5) c.trN++;
+      }
+      c.ft += dt;
+      const tx = player.x, ty = 0.95 + player.jumpY, tz = 0.15;
+      const kx = Math.min(1, dt * (5.5 + c.ft * 14));
+      const kz = Math.min(1, dt * (4.2 + c.ft * 12));
+      c.x += (tx - c.x) * kx;
+      c.z = (c.z - dz * 0.35) + (tz - (c.z - dz * 0.35)) * kz;
+      const arc = 0.32 * Math.sin(Math.min(1, c.ft * 2.2) * Math.PI);
+      c.fy += (ty + arc - c.fy) * Math.min(1, dt * 8);
+      c.spT += dt;
+      if (c.spT >= 0.042 && particles.length < 90) {
+        c.spT = 0;
+        const cols = ['#ffffff', '#ff77cc', '#ffe066'];
+        particles.push({
+          x: c.x + (Math.random() - 0.5) * 0.18, y: c.fy + (Math.random() - 0.5) * 0.18, z: c.z,
+          vx: (Math.random() - 0.5) * 1.4, vy: 0.4 + Math.random() * 0.9, vz: 0,
+          life: 0.32, col: cols[(Math.random() * 3) | 0], sparkle: true
+        });
+      }
+    } else {
+      c.z -= dz;
+    }
+  }
   for (const e of energies) { e.z -= dz; e.t += dt * 4; }
   for (const ft of floats) { ft.life -= dt; ft.y += dt * 0.9; }
   floats = floats.filter(ft => ft.life > 0);
@@ -264,10 +325,19 @@ function update(dt) {
   }
   for (const c of likes) {
     if (c.got) continue;
-    if (Math.abs(c.z) < 0.9 && Math.abs(c.x - player.x) < 0.55 && player.jumpY < 1.3) {
+    const hit = c.fly
+      ? (Math.hypot(c.x - player.x, c.z - 0.15) < 0.65)
+      : (Math.abs(c.z) < 0.9 && Math.abs(c.x - player.x) < 0.55 && player.jumpY < 1.3);
+    if (hit) {
       c.got = true; likeCount++; save.stats.totalLikes++; sfx.like();
       score = Math.floor(distance) + likeCount * 10;
-      for (let i = 0; i < 6; i++) particles.push({ x: c.x, y: 0.8, z: c.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.45, col: '#ffe066' });
+      const py = c.fly ? c.fy : 0.8;
+      for (let i = 0; i < 6; i++) particles.push({
+        x: c.x, y: py, z: Math.max(0, c.z),
+        vx: (Math.random() - 0.5) * 5, vy: 1.6 + Math.random() * 2.6, vz: 0,
+        life: 0.42, col: c.fly ? (i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#ff70c8' : '#ffe066')) : '#ffe066',
+        sparkle: !!c.fly
+      });
     }
   }
 
@@ -275,7 +345,15 @@ function update(dt) {
     if (e.got) continue;
     if (Math.abs(e.z) < 0.9 && Math.abs(e.x - player.x) < 0.6 && player.jumpY < 1.6) {
       e.got = true;
-      if (e.helmet) {
+      if (e.viral) {
+        viralT = VIRAL_T;
+        sfx.viral(); buzz(35);
+        floats.push({ x: e.x, y: 1.6, z: 0, life: 1.0, text: 'VIRÁL!', col: '#ff70c8' });
+        for (let i = 0; i < 14; i++) particles.push({
+          x: e.x, y: 0.9, z: e.z, vx: (Math.random() - 0.5) * 6, vy: 1.8 + Math.random() * 3.2, vz: 0,
+          life: 0.55, col: i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#ff55b8' : '#ffe066'), sparkle: true
+        });
+      } else if (e.helmet) {
         save.shields++; save.stats.helmets++; persist();
         sfx.shield(); buzz(45);
         floats.push({ x: e.x, y: 1.6, z: 0, life: 1.0, text: '+1 Helma!', col: '#9fe8ff' });
