@@ -45,6 +45,18 @@ let overK = 0, overSparkT = 0; // eased Overcharge aura intensity + spark/smoke 
 // Jump-over combo: jumping over low obstacles awards 50 * combo pts (up to x5 within 6 s)
 const JUMP_BASE_PTS = 50, JUMP_COMBO_MAX = 5, JUMP_COMBO_T = 6.0;
 let jumpCombo = 0, jumpComboT = 0;
+const TURBO_DIST = 150;        // m of invulnerable Overcharge boost from Turbo start
+let turboDist = 0;
+
+// Upgrade-derived values (save.* clamped 0..5 in state.js)
+function viralDur() { return VIRAL_T + 1.5 * save.viral; }
+function battMax() { return BATT_MAX + 3 * save.cool; }
+function critDrainMult() { return 1.4 - 0.05 * save.cool; }
+function jumpComboDur() { return JUMP_COMBO_T + 0.8 * save.jump; }
+function jumpBasePts() { return JUMP_BASE_PTS + 10 * save.jump; }
+function oilDur() { return OIL_T * (1 - 0.12 * save.grip); }
+function slipLaneT() { return SLIP_LANE_T - 0.054 * save.grip; }
+function drunkDur() { return DEBUFF_T - 1.2 * save.sober; }
 
 const DRAW_DIST = 70;
 const GRAV = 30, JUMP_V = 8.5; // air time ~0.57 s, peak ~1.2 – clears low barriers (h 0.55)
@@ -54,7 +66,7 @@ function reset() {
   player.jumpY = 0; player.vy = 0; player.onGround = true; player.lean = 0;
   obstacles = []; likes = []; particles = []; energies = []; floats = [];
   trafficReset(); xsAmbReset();
-  distance = 0; likeCount = 0; score = 0; bonusScore = 0; overK = 0; overSparkT = 0; jumpCombo = 0; jumpComboT = 0;
+  distance = 0; likeCount = 0; score = 0; bonusScore = 0; overK = 0; overSparkT = 0; jumpCombo = 0; jumpComboT = 0; turboDist = 0;
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
@@ -69,7 +81,23 @@ function bankRunStats() {
   if (d > distBanked) { save.stats.totalDist += d - distBanked; distBanked = d; }
   if (d > save.stats.bestDist) save.stats.bestDist = d;
 }
-function startGame() { reset(); save.stats.runs++; persist(); prevPassable = null; prevRowDist = 0; state = STATE.PLAY; touch = null; syncUI(); }
+function startGame() {
+  reset();
+  save.stats.runs++;
+  if (save.startViral > 0) {
+    save.startViral--;
+    viralT = viralDur(); viralK = 1;
+    floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: 'Startovní VIRÁL!', col: '#ff7ac8' });
+  }
+  if (save.turbo > 0) {
+    save.turbo--;
+    turboDist = TURBO_DIST;
+    battery = 115; overK = 1;
+    floats.push({ x: player.x, y: 1.6, z: 0, life: viralT > 0 ? 1.35 : 1.15, text: 'TURBO START!', col: '#38f6ff' });
+  }
+  persist();
+  prevPassable = null; prevRowDist = 0; state = STATE.PLAY; touch = null; syncUI();
+}
 function goMenu() { reset(); state = STATE.START; syncUI(); }
 function pauseGame() { if (state !== STATE.PLAY) return; state = STATE.PAUSE; touch = null; syncUI(); }
 function resumeGame() { if (state !== STATE.PAUSE) return; state = STATE.PLAY; countdown = 1.5; syncUI(); }
@@ -88,14 +116,14 @@ function reviveGame() {
   shake = 0; overTimer = 0; overReason = ''; overShown = false; newBest = false; touch = null;
   save.stats.revives++; persist();
   viralT = 0; viralK = 0; for (const c of likes) { c.fly = false; c.trN = 0; }
-  jumpCombo = 0; jumpComboT = 0;
+  jumpCombo = 0; jumpComboT = 0; turboDist = 0;
   invulnT = 1.5;                                                     // same as after a helmet save (logic.js)
   state = STATE.PLAY; countdown = 1.5;                               // same as resumeGame()
   syncUI();
 }
 function gameOver(reason) {
   state = STATE.OVER; overTimer = 0; overReason = reason || 'Náraz!';
-  jumpCombo = 0; jumpComboT = 0;
+  jumpCombo = 0; jumpComboT = 0; turboDist = 0;
   shake = overReason === 'Došla baterie!' ? 0 : 0.5;
   newBest = score > best && score > 0; overShown = false; touch = null;
   save.likes += likeCount - likesBanked; likesBanked = likeCount;
