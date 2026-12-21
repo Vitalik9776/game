@@ -414,7 +414,7 @@ function helmetSprite() {
 }
 
 // Virál power-up magnet sprite (baked once to an offscreen canvas, pre-warmed in bake.js; zero per-frame gradients)
-let magnetCv = null, viralAuraCv = null;
+let magnetCv = null, viralAuraCv = null, overAuraCv = null, critAuraCv = null;
 function magnetSprite() {
   if (magnetCv) return magnetCv;
   const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
@@ -509,6 +509,40 @@ function viralAuraSprite() {
   return (viralAuraCv = cv);
 }
 
+// Pre-baked electric cyan Overcharge aura drawn behind the rider when battery > 100 % (single drawImage, zero per-frame gradients)
+function overAuraSprite() {
+  if (overAuraCv) return overAuraCv;
+  const S = 192, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), h = S / 2;
+  const g = c.createRadialGradient(h, h, h * 0.10, h, h, h);
+  g.addColorStop(0, 'rgba(130,252,255,0.38)');
+  g.addColorStop(0.45, 'rgba(0,229,255,0.28)');
+  g.addColorStop(0.78, 'rgba(0,180,255,0.12)');
+  g.addColorStop(1, 'rgba(0,229,255,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(h, h, h, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(140,252,255,0.34)';
+  c.lineWidth = 3;
+  c.beginPath(); c.arc(h, h, h * 0.68, 0, Math.PI * 2); c.stroke();
+  return (overAuraCv = cv);
+}
+
+// Pre-baked crimson-red warning aura drawn behind the rider during critical overheat (> 120 %, zero per-frame gradients)
+function critAuraSprite() {
+  if (critAuraCv) return critAuraCv;
+  const S = 192, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), h = S / 2;
+  const g = c.createRadialGradient(h, h, h * 0.10, h, h, h);
+  g.addColorStop(0, 'rgba(255,140,80,0.44)');
+  g.addColorStop(0.45, 'rgba(255,35,35,0.36)');
+  g.addColorStop(0.78, 'rgba(190,10,20,0.16)');
+  g.addColorStop(1, 'rgba(190,10,20,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(h, h, h, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(255,95,65,0.48)';
+  c.lineWidth = 3.5;
+  c.beginPath(); c.arc(h, h, h * 0.68, 0, Math.PI * 2); c.stroke();
+  return (critAuraCv = cv);
+}
+
 // Energy pickup: realistic glowing power bank sprite (or rare road helmet / Virál magnet)
 function drawEnergy(e) {
   if (e.viral) {
@@ -551,7 +585,10 @@ function drawParticles() {
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2.4));
     ctx.fillStyle = p.col;
     const s = Math.max(2, 0.06 * scaleX * persp(pz));
-    if (p.sparkle) {
+    if (p.smoke) {
+      ctx.globalAlpha = Math.max(0, Math.min(0.65, p.life * 0.9));
+      ctx.beginPath(); ctx.arc(x, y, s * (2.6 - Math.min(1.2, p.life)), 0, Math.PI * 2); ctx.fill();
+    } else if (p.sparkle) {
       const r = s * 1.85, t = Math.max(1.4, s * 0.42);
       ctx.fillRect(x - r, y - t / 2, r * 2, t);
       ctx.fillRect(x - t / 2, y - r, t, r * 2);

@@ -22,14 +22,14 @@ function bakeWarmList() {
   J.push(() => cvSprites());                                           // blind-bend warning sign + chevron boards (curve.js)
   for (const j of mkJobs()) J.push(j);                                // farmers' market sprites (market.js): goods, figures, gate, bunting
   J.push(odoSprites, softShadowSprite, helmetSprite);
-  J.push(likeGlowSprite, energyGlowSprite, magnetSprite, viralAuraSprite); // glows + Virál magnet/aura (entities.js)
+  J.push(likeGlowSprite, energyGlowSprite, magnetSprite, viralAuraSprite, overAuraSprite, critAuraSprite); // glows + Virál/Overcharge auras (entities.js)
   // rasterize the glyphs of in-game texts once: the first strokeText / fillText of a font size costs up to ~10 ms on a phone
   const glyphs = (list) => () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 8;
     const m = ctx; ctx = cv.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     try { for (const g of list) text(g[0], 2, 2, g[1], '#fff'); } finally { ctx = m; }
   };
-  J.push(glyphs([['!', 40 * ui()], ['Opilost! Olej! Klouže to! Helma tě zachránila! Brokolice! Banánová slupka klouže! VIRÁL! +0123456789 %', 26 * ui()]]));
+  J.push(glyphs([['!', 40 * ui()], ['Opilost! Olej! Klouže to! Helma tě zachránila! Brokolice! Banánová slupka klouže! VIRÁL! OVERCHARGE! PŘEBITÍ! Baterie vzplanula! +0123456789 %', 26 * ui()]]));
   for (let s = 9; s <= 40; s += 4) J.push(glyphs([s, s + 1, s + 2, s + 3].map(z => ['Haf!', z])));   // the dog's bark, whole px sizes
   for (const B of DRUNK_B) for (const flip of [false, true]) for (const parts of [1, 2])
     for (let k = 0; k < DRUNK_FRAMES[parts]; k++) J.push(() => drunkBake(parts, flip, B, k));
