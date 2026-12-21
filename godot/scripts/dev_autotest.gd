@@ -1,8 +1,7 @@
 extends Node
 ## Development helper, not used in normal play: run the game with
 ##   Godot --path godot -- --autotest=<output folder>
-## It starts a run, steers / jumps on its own (the rider is kept alive), jumps through the street features
-## (curves, market, intersections), saves screenshots and prints frame-time statistics, then quits.
+## It starts a run, steers / jumps on its own (the rider is kept alive), saves screenshots and prints frame-time statistics, then quits.
 
 var game = null
 var out_dir := ""
@@ -44,15 +43,6 @@ func _process(delta: float) -> void:
 		if over_t > 1.5:
 			over_t = 0.0
 			game.startGame()
-	if phase == 1 and t > 12.0:
-		phase = 2
-		game.dev_jumpCurve(0)
-	if phase == 2 and t > 19.0:
-		phase = 3
-		game.dev_jumpMarket()
-	if phase == 3 and t > 27.0:
-		phase = 4
-		game.dev_jumpBlind(1)
 	if t > next_shot:
 		next_shot = t + 2.5
 		_shot()

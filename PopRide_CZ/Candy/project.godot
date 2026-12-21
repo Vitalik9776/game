@@ -1,0 +1,14 @@
+config_version=5
+[application]
+config/name="Pop Ride CZ"
+run/main_scene="res://Hra.tscn"
+[display]
+window/size/viewport_width=414
+window/size/viewport_height=896
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/handheld/orientation=1
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2

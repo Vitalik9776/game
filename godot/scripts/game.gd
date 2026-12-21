@@ -165,7 +165,7 @@ func sheetOpen():
 func closeSheet():
 	if gui != null: gui.closeSheet()
 
-const _INIT_ORDER = ["core", "sprites", "state", "game", "input", "logic", "world", "horizon", "intersection", "bake", "market", "curve", "traffic", "entities", "character", "rider", "hud", "odometer"]
+const _INIT_ORDER = ["core", "sprites", "state", "game", "input", "logic", "world", "horizon", "intersection", "bake", "market", "curve", "traffic", "entities", "character", "rider", "hud", "odometer", "w3d"]
 
 func _ready():
 	randomize()
@@ -215,6 +215,8 @@ func _exit_tree():   # PORT: free the cached world meshes
 	if GSTRIP_MESH != null: RenderingServer.free_rid(GSTRIP_MESH)
 	for key in KERB_MESH: RenderingServer.free_rid(KERB_MESH[key])
 	KERB_MESH.clear()
+	for key in XS_FRONT_MESH: RenderingServer.free_rid(XS_FRONT_MESH[key])
+	XS_FRONT_MESH.clear()
 	if JOINT_MESH != null: RenderingServer.free_rid(JOINT_MESH)
 
 func _notification(what):
@@ -241,6 +243,7 @@ var save = {
 	"shields": 0, "coolants": 0, "startViral": 0, "turbo": 0,
 	"m": [{"l": 0, "p": 0}, {"l": 0, "p": 0}, {"l": 0, "p": 0}],
 	"sound": true, "vib": true, "music": true,
+	"skin": 0, "skins": [0],                                             # scooter colour chosen / bought in the garage (w3d section)
 	"stats": {}
 }
 # ---------- Difficulty ----------
@@ -407,6 +410,7 @@ func reset():
 	player.jumpY = 0.0; player.vy = 0.0; player.onGround = true; player.lean = 0.0
 	obstacles = []; likes = []; particles = []; energies = []; floats = []
 	trafficReset(); xsAmbReset()
+	distCoinsBanked = 0
 	distance = 0.0; likeCount = 0; score = 0; bonusScore = 0; overK = 0.0; overSparkT = 0.0; jumpCombo = 0; jumpComboT = 0.0; turboDist = 0.0
 	speed = baseSpeed; spawnTimer = 0.8; rowCount = 0
 	overTimer = 0.0; shake = 0.0
@@ -475,6 +479,7 @@ func gameOver(reason = null):
 	shake = 0.0 if overReason == "Došla baterie!" else 0.5
 	newBest = score > best and score > 0; overShown = false; touch = null
 	save.likes += likeCount - likesBanked; likesBanked = likeCount
+	bankDistCoins()   # coins for the distance (w3d section)
 	bankRunStats()
 	save.m[0].p = maxi(int(save.m[0].p), int(floor(distance)))
 	save.m[1].p = maxi(int(save.m[1].p), int(likeCount))
@@ -683,8 +688,8 @@ func _process(delta):
 	main_ctx.begin_frame()
 	for r in _wmTrash: RenderingServer.free_rid(r)
 	_wmTrash.clear()
-	render()
-	bakeWarm(5.0 if state != STATE.PLAY or countdown > 0 else 0.5) # pre-bake sprites in the menu (mid-game at most one small job per frame) - bake.js
+	w3dt = dt
+	render()   # 3D scene + 2D HUD overlay (w3d section); the 2D street renderer and its sprite baking (bakeWarm) are no longer used
 	ctx = main_ctx
 	Ctx2D.flush_all()  # PORT: send the batched solid fills of this frame to the RenderingServer
 
@@ -901,7 +906,7 @@ var TYPES = {
 # Game-over text per obstacle type
 var CRASH_MSG = {
 	"woman": "Konec volným jízdám!", "womanDog": "On nic nedělá!", "bin": "Vyneste odpadky!",
-	"drunk": "Zakopl jsi o štamgasta!", "pothole": "Vítej na českých silnicích!",
+	"drunk": "Zátaras se sám nepřeskočí!", "pothole": "Vítej na českých silnicích!",
 	"lamp": "Lampa se neuhne!", "tree": "Strom se neuhne!",
 	"ambulance": "Nemáš reflexy závodníka!", "xamb": "Nemáš reflexy závodníka!",
 	"suv": "Potkal jsi hranatou legendu!", "xsuv": "Potkal jsi hranatou legendu!",
@@ -1522,8 +1527,8 @@ func P(x, y, z):
 # so the draw order between colours stays as with separate quad() calls (the quads of one layer never overlap each other).
 # window batch: fixed slots (draw order = slot order), projected points go into preallocated typed arrays, so batching a building
 # allocates nothing beyond what quad() did (no Map, no string keys, no retained point lists, no sort)
-var WB_FILL = ['rgba(0,0,0,0.10)', '#e6e1d6', '#f3d488', '#4f6882', '#edc162', '#3c5269', '#ffe39e', '#7892ad',
-	'rgba(255,255,255,0.22)', '#dedad0', '#d6d0c3', 'rgba(0,0,0,0.25)']
+var WB_FILL = ['rgba(255,255,255,0.5)', '#ffffff', '#f3d488', '#4f6882', '#ffd76a', '#5ab4e6', '#fff0b8', '#9bdcf8',
+	'rgba(255,255,255,0.38)', '#f4f8fb', '#f1ece2', 'rgba(0,0,0,0.12)']
 const WB_N = 12   # WB_FILL.length
 const WB_CAP = 16384
 const WB_PCAP = 2048
@@ -1643,7 +1648,7 @@ func buildTextures():
 	# asphalt: grey noise + fine speckles + subtle cracks/wear
 	var c = makeCanvas(256, 256)
 	var g = c.getContext('2d')
-	g.fillStyle = '#4b4c4f'
+	g.fillStyle = '#5a5f7d'   # PORT (restyle): cleaner blue-grey cartoon asphalt
 	g.fillRect(0, 0, 256, 256)
 	var img = g.getImageData(0, 0, 256, 256)
 	var d = img.data
@@ -1653,7 +1658,7 @@ func buildTextures():
 		return seedH[0] / 2147483647.0
 	var i = 0
 	while i < d.size():
-		var n = (rng.call() - 0.5) * 34
+		var n = (rng.call() - 0.5) * 10
 		d[i] = clampi(roundi(d[i] + n), 0, 255)
 		d[i + 1] = clampi(roundi(d[i + 1] + n), 0, 255)
 		d[i + 2] = clampi(roundi(d[i + 2] + n * 0.95), 0, 255)
@@ -1667,18 +1672,18 @@ func buildTextures():
 		var r = 12 + rng.call() * 40
 		var grd = g.createRadialGradient(x, y, 0, x, y, r)
 		var dark = rng.call() > 0.5
-		grd.addColorStop(0, 'rgba(20,20,22,0.13)' if dark else 'rgba(200,200,195,0.07)')
+		grd.addColorStop(0, 'rgba(20,20,40,0.07)' if dark else 'rgba(200,200,225,0.05)')
 		grd.addColorStop(1, 'rgba(0,0,0,0)')
 		g.fillStyle = grd
 		g.beginPath()
 		g.arc(x, y, r, 0, PI * 2)
 		g.fill()
 	# small stones
-	for _i in 900:
+	for _i in 160:
 		g.fillStyle = 'rgba(255,255,255,0.10)' if rng.call() > 0.5 else 'rgba(0,0,0,0.16)'
 		g.fillRect(rng.call() * 256, rng.call() * 256, 1 + rng.call() * 1.5, 1 + rng.call() * 1.5)
 	# cracks
-	g.strokeStyle = 'rgba(15,15,17,0.28)'
+	g.strokeStyle = 'rgba(15,15,17,0.08)'
 	g.lineWidth = 1
 	for _i in 5:
 		var x = rng.call() * 256
@@ -1695,13 +1700,13 @@ func buildTextures():
 	# paving: concrete slabs with subtle variation and grain
 	var p = makeCanvas(256, 256)
 	var q = p.getContext('2d')
-	q.fillStyle = '#bdbab2'
+	q.fillStyle = '#ecd2cc'   # PORT (restyle): warm pink promenade paving
 	q.fillRect(0, 0, 256, 256)
 	var pi = q.getImageData(0, 0, 256, 256)
 	var pd = pi.data
 	i = 0
 	while i < pd.size():
-		var n = (rng.call() - 0.5) * 18
+		var n = (rng.call() - 0.5) * 6
 		pd[i] = clampi(roundi(pd[i] + n), 0, 255)
 		pd[i + 1] = clampi(roundi(pd[i + 1] + n), 0, 255)
 		pd[i + 2] = clampi(roundi(pd[i + 2] + n), 0, 255)
@@ -1713,7 +1718,7 @@ func buildTextures():
 		for xx in 2:
 			q.fillStyle = 'rgba(' + ('255,255,255,' if rng.call() > 0.5 else '0,0,0,') + js_str(0.03 + rng.call() * 0.05) + ')'
 			q.fillRect(xx * 128 + 2, yy * 128 + 2, 124, 124)
-	q.strokeStyle = 'rgba(90,88,82,0.55)'
+	q.strokeStyle = 'rgba(176,128,136,0.5)'
 	q.lineWidth = 2
 	for k in 3:
 		q.beginPath(); q.moveTo(k * 128, 0); q.lineTo(k * 128, 256); q.stroke()
@@ -1892,13 +1897,13 @@ func drawGround():
 	var zDash = HZ_TEX_FAR
 	xsFrame()
 	# sky/ground backdrop
-	ctx.fillStyle = '#8d8a84'
+	ctx.fillStyle = '#d9c2c0'
 	ctx.fillRect(0, minf(VIS_HORIZON, H), W, H)
 
 	var swOuter = ROAD_HALF + SW_W
 	# ground beyond the sidewalks (under the buildings)
-	quad([P(-40, 0, -3), P(-swOuter, 0, -3), P(-swOuter, 0, zFar), P(-40, 0, zFar)], '#a9a59c')
-	quad([P(swOuter, 0, -3), P(40, 0, -3), P(40, 0, zFar), P(swOuter, 0, zFar)], '#a9a59c')
+	quad([P(-40, 0, -3), P(-swOuter, 0, -3), P(-swOuter, 0, zFar), P(-40, 0, zFar)], '#e0c6c2')
+	quad([P(swOuter, 0, -3), P(40, 0, -3), P(40, 0, zFar), P(swOuter, 0, zFar)], '#e0c6c2')
 	# sidewalks with paving texture
 	# Cache is rendered with camLat = 0. A lateral camera offset shifts every ground point on a
 	# scanline by the same amount (same depth), so blit the cache one scanline at a time with that shift.
@@ -1979,13 +1984,13 @@ func drawGround():
 					if DASH_MESH == null:
 						_wmBegin()
 						for lxm in [-LANE_W / 2.0, LANE_W / 2.0]:
-							quad([P(lxm - 0.045, 0.003, 0), P(lxm + 0.045, 0.003, 0), P(lxm + 0.045, 0.003, dl), P(lxm - 0.045, 0.003, dl)], 'rgba(225,222,210,0.78)')
-							quad([P(lxm - 0.045, 0.0035, 0), P(lxm - 0.045 + 0.012, 0.0035, 0), P(lxm - 0.045 + 0.012, 0.0035, dl), P(lxm - 0.045, 0.0035, dl)], 'rgba(120,118,112,0.25)')
+							quad([P(lxm - 0.065, 0.003, 0), P(lxm + 0.065, 0.003, 0), P(lxm + 0.065, 0.003, dl), P(lxm - 0.065, 0.003, dl)], 'rgba(255,255,255,0.95)')
+							quad([P(lxm - 0.065, 0.0035, 0), P(lxm - 0.065 + 0.012, 0.0035, 0), P(lxm - 0.065 + 0.012, 0.0035, dl), P(lxm - 0.065, 0.0035, dl)], 'rgba(120,118,112,0.25)')
 						DASH_MESH = _wmEnd()
 					ctx.drawWorldMesh(DASH_MESH, 0.0, zc)
 				continue
-			var hw = 0.045
-			quad([P(lx - hw, 0.003, z0), P(lx + hw, 0.003, z0), P(lx + hw, 0.003, z1), P(lx - hw, 0.003, z1)], 'rgba(225,222,210,0.78)')
+			var hw = 0.065
+			quad([P(lx - hw, 0.003, z0), P(lx + hw, 0.003, z0), P(lx + hw, 0.003, z1), P(lx - hw, 0.003, z1)], 'rgba(255,255,255,0.95)')
 			# worn edges
 			quad([P(lx - hw, 0.0035, z0), P(lx - hw + 0.012, 0.0035, z0), P(lx - hw + 0.012, 0.0035, z1), P(lx - hw, 0.0035, z1)], 'rgba(120,118,112,0.25)')
 	mkGround(zFar) # farmers' market: warm paving tint + shade of the awnings (only where the market is)
@@ -2218,14 +2223,14 @@ func _bldFacade(b, side):
 	var fg = ctx.createLinearGradient(0, 0, 0, h)
 	fg.addColorStop(0, shade(b.col, 1.04))
 	fg.addColorStop(0.75, b.col)
-	fg.addColorStop(1, shade(b.col, 0.72))
+	fg.addColorStop(1, shade(b.col, 0.9))
 	quad([P(xin, 0, z0), P(xin, h, z0), P(xin, h, z1), P(xin, 0, z1)], fg)
 	# subtle vertical edge shading at building borders
 	var edgeW = 0.12
-	quad([P(xin, 0, z0), P(xin, h, z0), P(xin, h, z0 + edgeW), P(xin, 0, z0 + edgeW)], 'rgba(0,0,0,0.16)')
-	quad([P(xin, 0, z1 - edgeW), P(xin, h, z1 - edgeW), P(xin, h, z1), P(xin, 0, z1)], 'rgba(0,0,0,0.10)')
+	quad([P(xin, 0, z0), P(xin, h, z0), P(xin, h, z0 + edgeW), P(xin, 0, z0 + edgeW)], 'rgba(0,0,0,0.06)')
+	quad([P(xin, 0, z1 - edgeW), P(xin, h, z1 - edgeW), P(xin, h, z1), P(xin, 0, z1)], 'rgba(0,0,0,0.04)')
 	# plinth / ground floor base
-	quad([P(xin, 0, z0), P(xin, 0.28, z0), P(xin, 0.28, z1), P(xin, 0, z1)], shade(b.col, 0.55))
+	quad([P(xin, 0, z0), P(xin, 0.28, z0), P(xin, 0.28, z1), P(xin, 0, z1)], shade(b.col, 0.82))
 
 	# windows with frames, sills, glass reflection: all panes of the building are collected per layer + colour and filled with ONE
 	# beginPath / fill each (was one fill per pane piece: ~10 per near window, 20-40 windows per house)
@@ -2234,52 +2239,52 @@ func _bldFacade(b, side):
 	var stepZ = b.len / float(cols)
 	for fl in floors:
 		var y0 = 1.3 + fl * 1.35
-		var wh = 0.85
+		var wh = 0.95
 		if y0 + wh > h - 0.35:
 			break
 		# floor ledge line
-		_wbQ('rgba(0,0,0,0.10)', 0, [P(xin, y0 - 0.2, z0), P(xin, y0 - 0.16, z0), P(xin, y0 - 0.16, z1), P(xin, y0 - 0.2, z1)])
+		_wbQ('rgba(255,255,255,0.5)', 0, [P(xin, y0 - 0.24, z0), P(xin, y0 - 0.15, z0), P(xin, y0 - 0.15, z1), P(xin, y0 - 0.24, z1)])
 		for c in cols:
 			var wz0 = z0 + c * stepZ + stepZ * 0.27
 			var wz1 = z0 + (c + 1) * stepZ - stepZ * 0.27
 			var rn = hsh(b.id * 13 + fl * 7 + c)
 			var lit = rn > 0.82
-			var fw = 0.05
+			var fw = 0.08
 			# outer frame / reveal
-			_wbQ('#e6e1d6', 1, [P(xin, y0 - fw, wz0 - fw), P(xin, y0 + wh + fw, wz0 - fw), P(xin, y0 + wh + fw, wz1 + fw), P(xin, y0 - fw, wz1 + fw)])
+			_wbQ('#ffffff', 1, [P(xin, y0 - fw, wz0 - fw), P(xin, y0 + wh + fw, wz0 - fw), P(xin, y0 + wh + fw, wz1 + fw), P(xin, y0 - fw, wz1 + fw)])
 			# glass (2-tone flat fill instead of per-window LinearGradient + geometric diagonal reflection without save/clip/restore)
 			var ym = y0 + wh * 0.52
 			if lit:
-				_wbQ('#edc162', 2, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)])
-				_wbQ('#ffe39e', 3, [P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)])
+				_wbQ('#ffd76a', 2, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)])
+				_wbQ('#fff0b8', 3, [P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)])
 			else:
-				_wbQ('#3c5269', 2, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)])
-				_wbQ('#7892ad', 3, [P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)])
+				_wbQ('#5ab4e6', 2, [P(xin, y0, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, y0, wz1)])
+				_wbQ('#9bdcf8', 3, [P(xin, ym, wz0), P(xin, y0 + wh, wz0), P(xin, y0 + wh, wz1), P(xin, ym, wz1)])
 				var wm = (wz0 + wz1) / 2.0
 				var b0 = maxf(wz0, wm - 0.16)
 				var b1 = minf(wz1, wm - 0.05)
 				var t0 = maxf(wz0, wm + 0.03)
 				var t1 = minf(wz1, wm + 0.14)
 				if b1 > b0 and t1 > t0:
-					_wbQ('rgba(255,255,255,0.22)', 4, [P(xin, y0, b0), P(xin, y0 + wh, t0), P(xin, y0 + wh, t1), P(xin, y0, b1)])
+					_wbQ('rgba(255,255,255,0.38)', 4, [P(xin, y0, b0), P(xin, y0 + wh, t0), P(xin, y0 + wh, t1), P(xin, y0, b1)])
 			# mullion
 			var wm2 = (wz0 + wz1) / 2.0
-			_wbQ('#dedad0', 5, [P(xin, y0, wm2 - 0.015), P(xin, y0 + wh, wm2 - 0.015), P(xin, y0 + wh, wm2 + 0.015), P(xin, y0, wm2 + 0.015)])
-			_wbQ('#dedad0', 5, [P(xin, y0 + wh * 0.62 - 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz1), P(xin, y0 + wh * 0.62 - 0.012, wz1)])
+			_wbQ('#f4f8fb', 5, [P(xin, y0, wm2 - 0.015), P(xin, y0 + wh, wm2 - 0.015), P(xin, y0 + wh, wm2 + 0.015), P(xin, y0, wm2 + 0.015)])
+			_wbQ('#f4f8fb', 5, [P(xin, y0 + wh * 0.62 - 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz0), P(xin, y0 + wh * 0.62 + 0.012, wz1), P(xin, y0 + wh * 0.62 - 0.012, wz1)])
 			# sill
-			_wbQ('#d6d0c3', 6, [P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw, wz0 - fw - 0.04), P(xin, y0 - fw, wz1 + fw + 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04)])
-			_wbQ('rgba(0,0,0,0.25)', 7, [P(xin, y0 - fw - 0.08, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04), P(xin, y0 - fw - 0.08, wz1 + fw + 0.04)])
+			_wbQ('#f1ece2', 6, [P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw, wz0 - fw - 0.04), P(xin, y0 - fw, wz1 + fw + 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04)])
+			_wbQ('rgba(0,0,0,0.12)', 7, [P(xin, y0 - fw - 0.08, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz0 - fw - 0.04), P(xin, y0 - fw - 0.05, wz1 + fw + 0.04), P(xin, y0 - fw - 0.08, wz1 + fw + 0.04)])
 	wbFlush()
 
 	# ground floor
 	var dz = z0 + b.len * 0.5
 	if b.shop:
 		# shopfront with frame
-		quad([P(xin, 0.28, z0 + 0.3), P(xin, 1.12, z0 + 0.3), P(xin, 1.12, z1 - 0.3), P(xin, 0.28, z1 - 0.3)], '#3a3128')
+		quad([P(xin, 0.28, z0 + 0.3), P(xin, 1.12, z0 + 0.3), P(xin, 1.12, z1 - 0.3), P(xin, 0.28, z1 - 0.3)], '#ffffff')
 		var sg = ctx.createLinearGradient(0, h - 1.05, 0, h - 0.34)
-		sg.addColorStop(0, '#9fb3c4')
-		sg.addColorStop(0.5, '#5d7386')
-		sg.addColorStop(1, '#3b4a58')
+		sg.addColorStop(0, '#c9eeff')
+		sg.addColorStop(0.5, '#86d0f4')
+		sg.addColorStop(1, '#58b4e4')
 		quad([P(xin, 0.34, z0 + 0.38), P(xin, 1.05, z0 + 0.38), P(xin, 1.05, z1 - 0.38), P(xin, 0.34, z1 - 0.38)], sg)
 		# reflections
 		ctx.save()
@@ -2300,10 +2305,10 @@ func _bldFacade(b, side):
 				var wb = wp[1]
 				if wb - wa < 0.3:
 					continue
-				quad([P(xin, 0.38, wa - 0.04), P(xin, 1.0, wa - 0.04), P(xin, 1.0, wb + 0.04), P(xin, 0.38, wb + 0.04)], '#e6e1d6')
+				quad([P(xin, 0.38, wa - 0.04), P(xin, 1.0, wa - 0.04), P(xin, 1.0, wb + 0.04), P(xin, 0.38, wb + 0.04)], '#ffffff')
 				var wg = ctx.createLinearGradient(0, h - 0.96, 0, h - 0.42)
-				wg.addColorStop(0, '#8ea6bf')
-				wg.addColorStop(1, '#2f4156')
+				wg.addColorStop(0, '#a8e1fb')
+				wg.addColorStop(1, '#5ab4e6')
 				quad([P(xin, 0.42, wa), P(xin, 0.96, wa), P(xin, 0.96, wb), P(xin, 0.42, wb)], wg)
 
 # the parts of the original drawBuilding that stick out of the facade plane (drawn live every frame)
@@ -2574,27 +2579,43 @@ func makeTreeSprite(variant):
 	c.ellipse(bx, by, 31, 7.6, 0, 0, PI * 2)
 	c.stroke()
 
-	if variant == 1: # poplar: tall narrow column, pale bark
-		treeTrunk(c, 290, 15, 9, 0, [[62, 52, 40], [108, 94, 74], [150, 134, 108]], [[bx, 300, bx - 14, 250, 4], [bx, 300, bx + 14, 246, 4]])
-		var pal = {"dark": [28, 62, 30], "mid": [58, 108, 48], "light": [116, 164, 76]}
-		# column built from stacked lobes, narrower at top and bottom
-		var ys = [262, 232, 200, 168, 136, 104, 74, 48]
-		for i in ys.size():
-			var t = float(i) / (ys.size() - 1)
-			var w = 50 * (0.55 + 0.45 * sin(PI * (0.18 + 0.74 * t)))
-			treeLobe(c, bx + (rng.call() - 0.5) * 8, ys[i], w, 34, pal, rng, 26)
-	elif variant == 0: # linden: dense rounded crown
-		treeTrunk(c, 262, 20, 12, (rng.call() - 0.5) * 0.6, [[48, 34, 24], [92, 66, 44], [132, 102, 70]], [[bx, 272, bx - 34, 222, 6], [bx, 268, bx + 36, 218, 6], [bx, 264, bx + 2, 210, 5]])
-		var pal = {"dark": [30, 64, 30], "mid": [66, 116, 50], "light": [132, 178, 80]}
-		var lobes = [[-40, 196, 36, 36], [42, 192, 36, 36], [-26, 128, 40, 40], [30, 124, 40, 40], [0, 214, 40, 34], [-44, 160, 33, 34], [46, 158, 33, 34], [0, 96, 42, 38], [0, 160, 48, 46]]
-		for lb in lobes:
-			treeLobe(c, bx + lb[0], lb[1], lb[2], lb[3], pal, rng, 34)
-	else: # plane / maple: broad, irregular crown, lighter yellow-green, mottled bark
-		treeTrunk(c, 268, 22, 13, (rng.call() - 0.5) * 0.8, [[70, 60, 46], [116, 104, 82], [160, 148, 120]], [[bx, 276, bx - 48, 226, 7], [bx, 272, bx + 50, 220, 7], [bx, 266, bx + 6, 214, 6]])
-		var pal = {"dark": [44, 76, 30], "mid": [90, 132, 50], "light": [164, 192, 86]}
-		var lobes = [[-40, 190, 34, 32], [41, 186, 34, 32], [-19, 130, 40, 36], [24, 134, 40, 36], [0, 204, 40, 30], [-43, 158, 28, 30], [45, 156, 28, 30], [3, 102, 38, 34], [0, 164, 44, 40]]
-		for lb in lobes:
-			treeLobe(c, bx + lb[0], lb[1], lb[2], lb[3], pal, rng, 34)
+	# PORT (restyle): cartoon palm trees as in the design mockups (three variants: lean / height), instead of the city trees
+	var lean = [-16.0, 12.0, 26.0][variant]
+	var topY = [118.0, 92.0, 140.0][variant]
+	var tx = bx + lean
+	var n = 13
+	for i in n:
+		var ta = i / float(n)
+		var tb = (i + 1) / float(n)
+		var xa = bx + lean * ta * ta
+		var xb = bx + lean * tb * tb
+		var ya = by + (topY - by) * ta
+		var yb = by + (topY - by) * tb - 1.5
+		var wa = 12.0 - 5.5 * ta
+		var wb2 = 12.0 - 5.5 * tb
+		c.fillStyle = '#c99763' if i % 2 == 0 else '#b3814f'
+		c.beginPath(); c.moveTo(xa - wa, ya); c.lineTo(xa + wa, ya); c.lineTo(xb + wb2, yb); c.lineTo(xb - wb2, yb); c.closePath(); c.fill()
+		c.fillStyle = 'rgba(255,236,190,0.35)'
+		c.beginPath(); c.moveTo(xa - wa, ya); c.lineTo(xa - wa * 0.35, ya); c.lineTo(xb - wb2 * 0.35, yb); c.lineTo(xb - wb2, yb); c.closePath(); c.fill()
+	# fronds: back row dark, front row light, each a curved drooping leaf
+	for layer in 2:
+		var cnt = 7 if layer == 0 else 6
+		for k in cnt:
+			var ang = -PI / 2.0 + (k - (cnt - 1) / 2.0) * (0.58 if layer == 0 else 0.62) + (rng.call() - 0.5) * 0.12
+			var ln = (104.0 if layer == 0 else 92.0) * (0.9 + 0.2 * rng.call())
+			var ex = tx + cos(ang) * ln
+			var ey = topY + sin(ang) * ln * 0.5 + 44.0 * absf(cos(ang)) * absf(cos(ang)) + (6.0 if layer == 1 else 0.0)
+			var mx = tx + cos(ang) * ln * 0.55
+			var my = topY + sin(ang) * ln * 0.75 - 6.0
+			c.fillStyle = '#2f9e5b' if layer == 0 else '#4bc56f'
+			c.beginPath(); c.moveTo(tx, topY); c.quadraticCurveTo(mx, my - 15.0, ex, ey); c.quadraticCurveTo(mx, my + 13.0, tx, topY); c.closePath(); c.fill()
+			if layer == 1:
+				c.strokeStyle = 'rgba(190,245,160,0.8)'
+				c.lineWidth = 2.0
+				c.beginPath(); c.moveTo(tx, topY); c.quadraticCurveTo(mx, my - 3.0, ex, ey); c.stroke()
+	for cc in [[-7.0, 7.0], [6.0, 9.0], [0.0, 13.0]]:
+		c.fillStyle = '#8a5a34'
+		c.beginPath(); c.arc(tx + cc[0], topY + cc[1], 6.0, 0, PI * 2); c.fill()
 	return cv
 
 func ensureTreeSprites():
@@ -2860,9 +2881,9 @@ func hzGroundFar(c, z0):
 	var yFar = horizonY
 	var k1 = 0
 	var sw = ROAD_HALF + SW_W
-	hzPoly(c, [P(-ROAD_HALF, 0, z0), P(ROAD_HALF, 0, z0), P(ROAD_HALF, 0, HZ_FAR), P(-ROAD_HALF, 0, HZ_FAR)], _hz_grad(c, yNear, yFar, k1, [75, 76, 79]))
+	hzPoly(c, [P(-ROAD_HALF, 0, z0), P(ROAD_HALF, 0, z0), P(ROAD_HALF, 0, HZ_FAR), P(-ROAD_HALF, 0, HZ_FAR)], _hz_grad(c, yNear, yFar, k1, [90, 95, 125]))
 	for s in [-1, 1]:
-		hzPoly(c, [P(s * ROAD_HALF, 0.12, z0), P(s * sw, 0.12, z0), P(s * sw, 0.12, HZ_FAR), P(s * ROAD_HALF, 0.12, HZ_FAR)], _hz_grad(c, yNear, yFar, k1, [186, 183, 175]))
+		hzPoly(c, [P(s * ROAD_HALF, 0.12, z0), P(s * sw, 0.12, z0), P(s * sw, 0.12, HZ_FAR), P(s * ROAD_HALF, 0.12, HZ_FAR)], _hz_grad(c, yNear, yFar, k1, [236, 210, 204]))
 
 # ----- far LOD houses and trees: flat shapes only, no windows, no gradients -----
 var HZ_BLD_RGB = []
@@ -2884,7 +2905,7 @@ func hzDrawFarBuilding(b, side, k):
 	var dark = hzMixRGB([base[0] * 0.78, base[1] * 0.78, base[2] * 0.78], HZ_HAZE_RGB, k)
 	hzPoly(ctx, [P(xin, 0, z0), P(xin, h, z0), P(xin, h, z1), P(xin, 0, z1)], hzRGB(col))
 	# the rows of windows, averaged into one darker band
-	hzPoly(ctx, [P(xin, 1.2, z0), P(xin, h - 0.4, z0), P(xin, h - 0.4, z1), P(xin, 1.2, z1)], 'rgba(46,66,96,' + to_fixed(0.26 * (1 - k * 0.7), 2) + ')')
+	hzPoly(ctx, [P(xin, 1.2, z0), P(xin, h - 0.4, z0), P(xin, h - 0.4, z1), P(xin, 1.2, z1)], 'rgba(70,160,225,' + to_fixed(0.26 * (1 - k * 0.7), 2) + ')')
 	hzPoly(ctx, [P(xf, 0, z0), P(xb, 0, z0), P(xb, h, z0), P(xf, h, z0)], hzRGB(dark))
 	if b.pitched:
 		var rc = hzMixRGB(HZ_ROOF_RGB[ROOF_COLORS.find(b.roof)], HZ_HAZE_RGB, k)
@@ -2957,10 +2978,11 @@ func xsGapRows(m):
 const XS_SW = 1.5                   # sidewalk width of the cross street
 const XS_RAD = 1.3                  # kerb corner radius
 const XS_XMAX = 60                  # lateral extent of the cross street surfaces
-const XS_ASPHALT = '#4b4c4f'
-const XS_PAVE = '#bab7af'
+const XS_ASPHALT = '#5a5f7d'
+const XS_PAVE = '#ecd2cc'
 
 func xsGapRow(i):
+	return false   # 3D version: no cross streets yet
 	var m = int(floor(float(i) / XS_BLOCK_ROWS))
 	var r = i - m * XS_BLOCK_ROWS
 	return r >= XS_AT and r < XS_AT + xsGapRows(m)
@@ -3041,7 +3063,7 @@ func xsGround():
 	for q in XS_LIST:
 		if q.c1 < -3 or q.c0 > HZ_CITY_FAR:
 			continue
-		var tex = q.r1 <= HZ_TEX_FAR + 10
+		var tex = false   # PORT (restyle + speed): the clean cartoon ground needs no per-frame texturing of the cross street (was: q.r1 <= HZ_TEX_FAR + 10)
 		var z0 = maxf(q.c0, -3)
 		var z1 = q.c1
 		# sidewalk strips across the side streets (both sides of the main road)
@@ -3150,10 +3172,10 @@ func xsWindowsZ(xa, xb, zp, h, seed):
 			var w0 = xa + c * step + step * 0.27
 			var w1 = xa + (c + 1) * step - step * 0.27
 			var lit = hsh(seed * 13 + fl * 7 + c) > 0.82
-			quad([P(w0 - 0.05, y0 - 0.05, zp), P(w0 - 0.05, y0 + wh + 0.05, zp), P(w1 + 0.05, y0 + wh + 0.05, zp), P(w1 + 0.05, y0 - 0.05, zp)], '#e0dbd0')
-			quad([P(w0, y0, zp), P(w0, y0 + wh, zp), P(w1, y0 + wh, zp), P(w1, y0, zp)], '#e8b95a' if lit else '#4b647e')
+			quad([P(w0 - 0.05, y0 - 0.05, zp), P(w0 - 0.05, y0 + wh + 0.05, zp), P(w1 + 0.05, y0 + wh + 0.05, zp), P(w1 + 0.05, y0 - 0.05, zp)], '#ffffff')
+			quad([P(w0, y0, zp), P(w0, y0 + wh, zp), P(w1, y0 + wh, zp), P(w1, y0, zp)], '#ffd76a' if lit else '#5ab4e6')
 			if not lit:
-				quad([P(w0, y0 + wh * 0.55, zp), P(w0, y0 + wh, zp), P(w1, y0 + wh, zp), P(w1, y0 + wh * 0.55, zp)], 'rgba(255,255,255,0.13)')
+				quad([P(w0, y0 + wh * 0.55, zp), P(w0, y0 + wh, zp), P(w1, y0 + wh, zp), P(w1, y0 + wh * 0.55, zp)], 'rgba(255,255,255,0.35)')
 # the side facade of the first house after a cross street (called from drawBuilding)
 func xsCornerFace(b, side):
 	var sw = ROAD_HALF + SW_W
@@ -3165,28 +3187,40 @@ func xsCornerFace(b, side):
 	quad([P(side * sw, 0, b.z - 0.01), P(side * sw, 0.3, b.z - 0.01), P(side * (sw + b.depth), 0.3, b.z - 0.01), P(side * (sw + b.depth), 0, b.z - 0.01)], 'rgba(0,0,0,0.3)')
 
 # ----- frontage of the next block along the cross street (far side), one wall of houses on each side -----
+# PORT: the wall is static per intersection: one cached world mesh (see _wmBegin), projected on the GPU
+var XS_FRONT_MESH = {}
 func xsDrawFrontage(q, detail = false):
 	var zw = q.c1 + 0.15
 	if zw + K_CAM < NEAR + 0.5:
 		return
+	var mk = envAtZ(distance + zw + 1) == 'market'
+	var key = [q.m, detail, mk]
+	var fm = XS_FRONT_MESH.get(key)
+	if fm == null:
+		_wmBegin()
+		_xsFrontageGeom(q.m, detail, mk)
+		fm = _wmEnd()
+		if XS_FRONT_MESH.size() > 16:
+			for k2 in XS_FRONT_MESH.keys():
+				_wmTrash.append(XS_FRONT_MESH[k2])
+			XS_FRONT_MESH.clear()
+		XS_FRONT_MESH[key] = fm
+	ctx.drawWorldMesh(fm, 0.0, zw)
+func _xsFrontageGeom(m, detail, mk):
+	var zw = 0.0
 	var sw = ROAD_HALF + SW_W
 	var xStart = sw + 5 # the corner houses are 5 deep (see cityBuilding)
 	for s in [-1, 1]:
 		var x = xStart
 		var j = 0
 		while x < XS_XMAX:
-			var id = q.m * 977 + j * 31 + (7 if s > 0 else 0)
+			var id = m * 977 + j * 31 + (7 if s > 0 else 0)
 			var w = 6 + hsh(id * 3) * 4
 			var h = 4.5 + hsh(id * 5) * 7.5
 			var xa = s * x
 			var xb = s * minf(x + w, XS_XMAX)
 			x += w
 			j += 1
-			var sa = sx(xa, zw)
-			var sb = sx(xb, zw)
-			if maxf(sa, sb) < -60 or minf(sa, sb) > W + 60:
-				continue
-			var mk = envAtZ(distance + zw + 1) == 'market'
 			var col = MK_BACK[int(floor(hsh(id * 17) * MK_BACK.size()))] if mk else BLD_COLORS[int(floor(hsh(id * 17) * BLD_COLORS.size()))]
 			if mk:
 				h = 5.2 + hsh(id * 5) * 3.6                         # farmers' market: the corner houses are the low old-town ones (market.js)
@@ -3197,9 +3231,9 @@ func xsDrawFrontage(q, detail = false):
 			if detail:
 				xsWindowsZ(minf(xa, xb) + 0.4, maxf(xa, xb) - 0.4, zw - 0.01, h, id)
 				if hsh(id * 31) > 0.5:
-					quad([P(xa, 0.3, zw - 0.01), P(xa, 1.1, zw - 0.01), P(xb, 1.1, zw - 0.01), P(xb, 0.3, zw - 0.01)], '#3a4a58') # shopfront
+					quad([P(xa, 0.3, zw - 0.01), P(xa, 1.1, zw - 0.01), P(xb, 1.1, zw - 0.01), P(xb, 0.3, zw - 0.01)], '#86d0f4') # shopfront
 			else:
-				quad([P(xa, 1.2, zw), P(xa, h - 0.4, zw), P(xb, h - 0.4, zw), P(xb, 1.2, zw)], 'rgba(46,66,96,0.26)')
+				quad([P(xa, 1.2, zw), P(xa, h - 0.4, zw), P(xb, h - 0.4, zw), P(xb, 1.2, zw)], 'rgba(70,160,225,0.26)')
 
 # ----- traffic lights: a signal mast on each side of the road just BEFORE the stop line (generic heads, no brands) -----
 func xsSignalState(m):
@@ -3318,6 +3352,7 @@ func xsAmbCreate(q, dir, wait, type = null):
 	obstacles.append({"type": 'xsuv' if type == 'suv' else 'xamb', "veh": type, "lane": 0, "x": -dir * XS_VEH[type].X0, "z": z, "dir": dir, "wait": wait, "hit": false, "wc0": q.c0 + distance})
 # called every update step while playing: spawns the vehicle for an approaching intersection and moves it
 func xsAmbUpdate(dt):
+	return   # 3D version: no cross streets yet
 	var span = 6 * XS_BLOCK_ROWS
 	var m0 = int(floor(distance / float(span)))
 	for m in range(m0 - 1, m0 + 3):
@@ -3379,6 +3414,7 @@ func xsVehBusy():
 	return false
 # rows of normal obstacles are not spawned around an intersection (the crossing vehicle and the cars of traffic.js are the only things there)
 func xsRowBlocked(wz):
+	return false   # 3D version: no cross streets yet
 	var span = 6 * XS_BLOCK_ROWS
 	var m0 = int(floor(wz / float(span)))
 	for m in range(m0 - 1, m0 + 2):
@@ -4182,7 +4218,7 @@ func envOfSeg(s):
 		if k < c[1]: return c[0]
 		k -= c[1]
 	return 'city'
-func envOfRow(i): return envOfSeg(envSeg(i))
+func envOfRow(i): return 'city'   # 3D version: no farmers' market yet (was: envOfSeg(envSeg(i)))
 func envAtZ(zw): return envOfRow(floor(zw / 6.0))                  # zw = world z (distance + z)
 # market stretches (z relative to the rider) that intersect [zNear, zFar]
 func mkIntervals(zNear, zFar):
@@ -4911,7 +4947,7 @@ func drawBroccoli(o):
 # big hair: only the curly top grows (ears, the faded sides and the neck stay as they are). The afro is baked in BROC_NST growth stages
 # at ~1.25 px per rider-sprite px (crisp when enlarged), in the rider's own hair colours (sampled from rider2-rider-body.png), and drawn
 # with its bottom on the hairline (sprite px BROC_HAIR.px / py); between two stages the nearest one is scaled a little.
-var BROC_HAIR = {"px": 60, "py": 31}                                # hairline centre on the rider sprite (the curly top ends here)
+var BROC_HAIR = {"px": 58, "py": 6}                                # hairline centre on the rider sprite (the curly top ends here)
 const BROC_NST = 6
 const BROC_Q = 1.25
 var BROC_HAIR_COL = {"base": '#1f1511', "dark": ['#100603', '#170f0c', '#1d1310'], "mid": ['#2a1c17', '#33221c', '#3a2a23'], "hi": ['#4a352c', '#5a4236', '#40302a']}
@@ -5055,6 +5091,7 @@ func cvBlock(i):     # i = 6 / 7: the blind bends left / right (blocks 24 / 26)
 	i = int(i)
 	return (CV_B0 + 4 * (i >> 1) + (i & 1)) if i < 6 else (CV_B0 + 12 + 2 * (i - 6))
 func cvOfBlock(b):
+	return null   # 3D version: the street is straight
 	b = int(b)
 	if b < CV_B0:
 		var i = CV_FIRST.find(b); var K0 = CV_KINDS[0]
@@ -5420,7 +5457,7 @@ func drawCarWarnings():
 		if not isCar(o) or not (o.dir > 0) or o.z > -1.5: continue
 		if int(floor(time * 6)) % 2 and o.wait < CAR_WARN - 0.3: continue
 		var s = ui()
-		var x = sx(o.x, -1.6)
+		var x = w3sx(o.x, -1.6)
 		var y = H - 70 * s
 		var r = 30 * s
 		ctx.save()
@@ -5949,6 +5986,28 @@ func heartPath(cx, cy, size):
 	ctx.bezierCurveTo(cx + s * 0.95, cy - s * 0.85, cx + s * 1.25, cy + s * 0.15, cx, cy + s * 0.95)
 	ctx.closePath()
 
+# gold coin with a star (pick-up and HUD icon)
+var _starPts = null
+func coinDraw(x, y, r):
+	ctx.fillStyle = '#e59a00'
+	ctx.beginPath(); ctx.arc(x, y + r * 0.08, r, 0, PI * 2); ctx.fill()
+	ctx.fillStyle = '#ffc61a'
+	ctx.beginPath(); ctx.arc(x, y, r, 0, PI * 2); ctx.fill()
+	ctx.fillStyle = '#ffe066'
+	ctx.beginPath(); ctx.arc(x, y, r * 0.76, 0, PI * 2); ctx.fill()
+	if _starPts == null:
+		_starPts = PackedVector2Array()
+		for i in 10:
+			var a = -PI / 2.0 + i * PI / 5.0
+			var rad = 1.0 if i % 2 == 0 else 0.45
+			_starPts.append(Vector2(cos(a) * rad, sin(a) * rad))
+	var sp = PackedVector2Array()
+	sp.resize(10)
+	var sr = r * 0.52
+	for i in 10:
+		sp[i] = Vector2(x + _starPts[i].x * sr, y + _starPts[i].y * sr)
+	ctx.fillPoly(sp, '#fff6c9')
+
 func igGradient(x0, y0, x1, y1):
 	var g = ctx.createLinearGradient(x0, y0, x1, y1)
 	g.addColorStop(0, '#feda75'); g.addColorStop(0.25, '#fa7e1e'); g.addColorStop(0.5, '#d62976')
@@ -5970,7 +6029,7 @@ func glowSprite(r0, stops):
 
 func likeGlowSprite():
 	if not likeGlowCv:
-		likeGlowCv = glowSprite(0.6 / 1.9, [[0, 'rgba(255,90,170,0.35)'], [1, 'rgba(255,90,170,0)']])
+		likeGlowCv = glowSprite(0.6 / 1.9, [[0, 'rgba(255,214,70,0.4)'], [1, 'rgba(255,214,70,0)']])
 	return likeGlowCv
 
 func energyGlowSprite():
@@ -6005,7 +6064,7 @@ func drawLike(c):
 			var k = float(n - i) / float(n)   # 1 near the like -> 1/n at the tail tip
 			var k2 = k * k
 			ctx.globalAlpha = 0.36 * k2
-			ctx.strokeStyle = '#ff4db8'
+			ctx.strokeStyle = '#ffb300'
 			ctx.lineWidth = maxf(1.2, r * 1.05 * k)
 			ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke()
 			ctx.globalAlpha = 0.62 * k2
@@ -6015,11 +6074,7 @@ func drawLike(c):
 			px = tx; py = ty
 		ctx.globalAlpha = 1
 	ctx.drawImage(likeGlowSprite(), x - r * 1.9, y - r * 1.9, r * 3.8, r * 3.8)   # pre-baked glow (was a radial gradient per like per frame)
-	rr(x - r, y - r, 2 * r, 2 * r, r * 0.55)
-	ctx.fillStyle = igGradient(x - r, y + r, x + r, y - r); ctx.fill()
-	ctx.lineWidth = maxf(1, r * 0.08); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.stroke()
-	heartPath(x, y - r * 0.05, r * 0.55)
-	ctx.fillStyle = '#ffffff'; ctx.fill()
+	coinDraw(x, y, r)   # PORT (restyle): gold star coin as in the design mockups (was a heart badge)
 	ctx.restore()
 
 func boltPath(cx, cy, h):
@@ -6651,7 +6706,7 @@ func text(str_, x, y, size, color, align = null, weight = null):
 	ctx.font = (weight if weight else "700") + " " + js_str(size) + "px " + FONT
 	ctx.textAlign = align if align else "center"; ctx.textBaseline = "middle"
 	ctx.lineJoin = "round"
-	ctx.lineWidth = maxf(2, size * 0.14); ctx.strokeStyle = "rgba(0,0,0,0.55)"
+	ctx.lineWidth = maxf(2, size * 0.14); ctx.strokeStyle = "rgba(36,29,92,0.85)"
 	ctx.strokeText(str_, x, y)
 	ctx.fillStyle = color; ctx.fillText(str_, x, y)
 func ui():
@@ -6738,17 +6793,16 @@ func drawHUDInner():
 	text("Skóre: " + js_str(score), lx, row2Y, 26 * s, "#fff", "left")
 	var ly = row2Y + 30 * s; var hr = 10 * s
 	ctx.save()
-	rr(lx, ly - hr, hr * 2, hr * 2, hr * 0.55); ctx.fillStyle = igGradient(lx, ly + hr, lx + hr * 2, ly - hr); ctx.fill()
-	heartPath(lx + hr, ly, hr * 0.55); ctx.fillStyle = "#fff"; ctx.fill()
+	heartPath(lx + hr, ly, hr * 0.95); ctx.fillStyle = "#ff4f8b"; ctx.fill()
 	ctx.restore()
-	text("Lajky: " + js_str(likeCount), lx + hr * 2 + 7 * s, ly, 22 * s, "#ffb3d9", "left")
+	text("Lajky: " + js_str(likeCount), lx + hr * 2 + 7 * s, ly, 22 * s, "#ffd0e4", "left")
 	var items = []
 	if save.shields > 0: items.append("Helma ×" + js_str(save.shields))
 	if save.coolants > 0: items.append("Patrona ×" + js_str(save.coolants))
 	if items.size(): text(" · ".join(PackedStringArray(items)), lx, row2Y + 56 * s, 19 * s, "#9fe8ff", "left")
 
 	# right column below #btnPause: mechanical odometer (odometer.js) + optional jump combo badge directly underneath
-	drawOdometer()
+	w3DistPill()   # distance travelled
 	if state == STATE.PLAY and jumpCombo > 0 and jumpComboT > 0:
 		var og = odoGeom()
 		var bw = maxf(og.fw + og.uw, 96 * s); var bh = 28 * s
@@ -6843,7 +6897,7 @@ func drawSpeedLines():
 		ctx.stroke()
 	ctx.restore()
 
-func render():
+func render2D():   # the 2D street renderer of the HTML version (unused since the 3D scene; see render() in the w3d section)
 	curveFrame() # curving street: offset table for this frame (curve.js)
 	camLat = player.x * follow # narrow screens: the camera follows the rider sideways (player.x is eased)
 	Ctx2D.set_world_params(Vector4(vpX, horizonY, scaleX * F_PROJ, f * F_PROJ), Vector4(camLat, camH, K_CAM, NEAR), CV.on, PackedFloat32Array(CV.c))   # PORT: camera of the GPU-projected world meshes
@@ -7037,4 +7091,460 @@ func drawOdometer():
 		var spr = S.r if i == 0 else S.w; var p = pos[i]
 		ctx.drawImage(spr.cv, 0, p * g.ch * k, sw, g.ch * k, wx + (ODO_N - 1 - i) * (g.cw + g.gap), wy, g.cw, g.ch)
 	ctx.drawImage(S.sh.cv, wx, wy, g.ww, g.ch)
+
+
+# ===================== w3d: the 3D street (models of PopRide_CZ) =====================
+# The game logic above is unchanged (lanes, rows, cars, battery ...). This section shows its state as a real 3D scene:
+# road blocks, houses, ocean and the chase camera come from the PopRide prototype (models/*.glb), the objects of the logic
+# (obstacles, likes, power banks, sidewalk lamps / palms) get one 3D node each and are moved every frame.
+# Logic coordinates -> metres: x through X3() (road lanes at -3 / 0 / 3 m, sidewalk lanes at +-5.6 m), z * W3_SZ, y * W3_SY.
+
+const W3_SZ = 1.5
+const W3_SY = 1.15
+const W3_SKINS = ["Koral", "Meta", "Citron", "Ocean", "Broskev", "Limetka"]
+const W3_SKIN_NAMES = ["Korál", "Máta", "Citron", "Oceán", "Broskev", "Limetka"]
+const W3_SKIN_COST = [0, 650, 750, 850, 950, 1100]
+var w3root = null
+var w3cam = null
+var w3player = null
+var w3scooter = null
+var w3skinShown = -1
+var w3blocks = []
+var w3live = []          # [node] of every object node; a node not touched in a frame is freed
+var w3frame = 0
+var w3sw = {}            # sidewalk furniture: key -> node
+var w3mats = {}
+var w3packed = {}
+var w3tex = {}
+var w3heartMesh = null
+var w3prevX = 0.0
+var w3lean = 0.0
+var w3crashT = 0.0
+var w3dt = 0.016
+
+func X3(x):
+	var a = absf(x)
+	if a <= LANE_W:
+		return x * 3.0 / LANE_W
+	return signf(x) * (3.0 + (a - LANE_W) * (2.6 / (SIDE_X - LANE_W)))
+func w3pos(x, y, z):
+	return Vector3(X3(x), y * W3_SY, -z * W3_SZ)
+# screen position (canvas units) of a logic point; used by the 2D overlays (floating texts, warnings, particles)
+func w3screen(x, y, z):
+	return w3cam.unproject_position(w3pos(x, y, z))
+func w3sx(x, z):
+	return w3screen(x, 0.0, z).x
+
+func w3Model(name_):
+	if not w3packed.has(name_):
+		w3packed[name_] = load("res://models/" + name_ + ".glb")
+	return w3packed[name_].instantiate()
+func w3Mat(col, emit = 0.0):
+	var key = str(col) + "/" + str(emit)
+	if not w3mats.has(key):
+		var m = StandardMaterial3D.new()
+		m.albedo_color = Color(col)
+		m.roughness = 0.9
+		if emit > 0.0:
+			m.emission_enabled = true
+			m.emission = Color(col)
+			m.emission_energy_multiplier = emit
+		w3mats[key] = m
+	return w3mats[key]
+func w3Prim(mesh, col, pos, parent, emit = 0.0):
+	var mi = MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = w3Mat(col, emit)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+func w3Box(sx_, sy_, sz_):
+	var b = BoxMesh.new()
+	b.size = Vector3(sx_, sy_, sz_)
+	return b
+func w3Cyl(rTop, rBot, h, seg = 12):
+	var c = CylinderMesh.new()
+	c.top_radius = rTop; c.bottom_radius = rBot; c.height = h; c.radial_segments = seg; c.rings = 1
+	return c
+func w3Ball(r, seg = 12):
+	var s = SphereMesh.new()
+	s.radius = r; s.height = r * 2.0; s.radial_segments = seg; s.rings = int(seg / 2.0)
+	return s
+
+# billboard sprite standing on the ground: img (Texture2D), figure height in metres, footY = image row of the feet
+func w3Sprite(tex, heightM, figPx, footY):
+	var s = Sprite3D.new()
+	s.texture = tex
+	s.pixel_size = heightM / float(figPx)
+	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	s.shaded = false
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	s.offset = Vector2(0, footY - tex.get_height() / 2.0)
+	return s
+# woman: body + waving arm layers merged into one texture
+func w3WomanTex(k):
+	var key = "woman" + str(k)
+	if not w3tex.has(key):
+		var body = load_img("assets/woman" + str(k) + "Body.png").get_image()
+		var arm = load_img("assets/woman" + str(k) + "Arm.png").get_image()
+		if body.is_compressed(): body.decompress()
+		if arm.is_compressed(): arm.decompress()
+		body.clear_mipmaps(); arm.clear_mipmaps()
+		body.convert(Image.FORMAT_RGBA8); arm.convert(Image.FORMAT_RGBA8)
+		body.blend_rect(arm, Rect2i(0, 0, arm.get_width(), arm.get_height()), Vector2i(0, 0))
+		body.generate_mipmaps()
+		w3tex[key] = ImageTexture.create_from_image(body)
+	return w3tex[key]
+
+# extruded heart (the "like" pick-up)
+func w3Heart():
+	if w3heartMesh != null:
+		return w3heartMesh
+	var pts = PackedVector2Array()
+	var n = 28
+	for i in n:
+		var t = TAU * i / float(n)
+		var s3 = sin(t)
+		pts.append(Vector2(16.0 * s3 * s3 * s3, 13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t)) * (0.36 / 17.0))
+	var tri = Geometry2D.triangulate_polygon(pts)
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var d = 0.09
+	for sgn in [1.0, -1.0]:
+		var k = 0
+		while k < tri.size():
+			var a = pts[tri[k]]; var b = pts[tri[k + 1]]; var c = pts[tri[k + 2]]
+			if sgn > 0:
+				st.add_vertex(Vector3(a.x, a.y, d)); st.add_vertex(Vector3(c.x, c.y, d)); st.add_vertex(Vector3(b.x, b.y, d))
+			else:
+				st.add_vertex(Vector3(a.x, a.y, -d)); st.add_vertex(Vector3(b.x, b.y, -d)); st.add_vertex(Vector3(c.x, c.y, -d))
+			k += 3
+	for i in n:
+		var a = pts[i]; var b = pts[(i + 1) % n]
+		st.add_vertex(Vector3(a.x, a.y, d)); st.add_vertex(Vector3(a.x, a.y, -d)); st.add_vertex(Vector3(b.x, b.y, -d))
+		st.add_vertex(Vector3(a.x, a.y, d)); st.add_vertex(Vector3(b.x, b.y, -d)); st.add_vertex(Vector3(b.x, b.y, d))
+	st.generate_normals()
+	w3heartMesh = st.commit()
+	# make sure the faces point outwards whatever the winding of the outline is
+	var m = StandardMaterial3D.new()
+	m.albedo_color = Color("#ff4f8b")
+	m.roughness = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission = Color("#ff2f7a")
+	m.emission_energy_multiplier = 0.35
+	w3heartMesh.surface_set_material(0, m)
+	return w3heartMesh
+
+func _init_w3d():
+	w3root = Node3D.new()
+	w3root.name = "World3D"
+	add_child(w3root)
+	move_child(w3root, 0)
+	w3cam = Camera3D.new()
+	w3root.add_child(w3cam)
+	var e = Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("73cdfd")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color.WHITE
+	e.ambient_light_energy = 0.72
+	e.fog_enabled = true
+	e.fog_light_color = Color("bdeaff")
+	e.fog_density = 0.009
+	w3cam.environment = e
+	w3cam.far = 220.0
+	w3cam.current = true
+	var sun = DirectionalLight3D.new()
+	w3root.add_child(sun)
+	sun.rotation_degrees = Vector3(-48, -34, 0)
+	sun.shadow_enabled = true
+	sun.light_energy = 1.25
+	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if OS.has_feature("mobile") else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	w3player = Node3D.new()
+	w3root.add_child(w3player)
+	w3player.add_child(w3Model("Jezdec"))
+	var world = Node3D.new()
+	w3root.add_child(world)
+	var kinds = ["Hotel", "Kavarna", "Byty", "Dum"]
+	for i in 12:
+		var blok = w3Model("Silnice")
+		world.add_child(blok)
+		for j in [-3, 3]:
+			var dum = w3Model(kinds[(i + (1 if j > 0 else 0)) % 4])
+			blok.add_child(dum)
+			dum.position = Vector3(9.5, 0, j)
+			dum.rotation.y = -PI / 2.0
+			dum.scale.y = 1.0 + 0.21 * (i % 3)
+		# a palm on the beach side, outside the lanes (decoration only)
+		if i % 2 == 0:
+			var palm = w3Model("Palma")
+			blok.add_child(palm)
+			palm.position = Vector3(-7.4, -0.3, 1.5)
+			palm.rotation.y = i * 1.3
+		w3blocks.append(blok)
+	# beach strip + ocean on the left
+	var sand = w3Prim(w3Box(6.0, 0.2, 400.0), "#ffe9b8", Vector3(-9.4, -0.16, -60.0), w3root)
+	sand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sea = w3Prim(w3Box(300.0, 0.2, 400.0), "#13bdd4", Vector3(-162.0, -0.45, -60.0), w3root)
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# ground behind the houses on the right
+	var back = w3Prim(w3Box(200.0, 0.2, 400.0), "#e9dccb", Vector3(106.0, -0.2, -60.0), w3root)
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func w3Track(n):
+	w3root.add_child(n)
+	n.set_meta("seen", w3frame)
+	w3live.append(n)
+	return n
+
+func w3MakeObstacle(o):
+	var t = o.type
+	var n = null
+	if t == "ambulance" or t == "suv":
+		n = w3Model(["Auto", "Taxi", "Mini"][int(floor(o.get("ph", 0.0) * 7.0)) % 3])
+		if o.get("dir", -1) < 0:
+			n.rotation.y = PI          # oncoming: its front faces the rider
+	elif t == "drunk":
+		n = w3Model("Zataras")          # low barrier across the lane: jump over it
+	elif t == "pothole":
+		n = Node3D.new()
+		var disc = w3Prim(w3Cyl(0.85, 0.85, 0.03, 14), "#2a2940", Vector3(0, 0.02, 0), n)
+		disc.scale = Vector3(1.0, 1.0, 0.75)
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for cx in [-1.05, 1.05]:
+			var cone = w3Model("Kuzel")
+			n.add_child(cone)
+			cone.position = Vector3(cx, 0, 0.9)
+			cone.scale = Vector3.ONE * 0.6
+	elif t == "oil":
+		n = Node3D.new()
+		var blob = w3Prim(w3Cyl(0.95, 0.95, 0.012, 16), "#2e2147", Vector3(0, 0.012, 0), n)
+		blob.scale = Vector3(1.0, 1.0, 1.5)
+		blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shine = w3Prim(w3Cyl(0.3, 0.3, 0.012, 10), "#6b55a8", Vector3(-0.3, 0.02, -0.5), n)
+		shine.scale = Vector3(1.0, 1.0, 1.6)
+		shine.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif t == "woman" or t == "womanDog":
+		n = Node3D.new()
+		var k = int(o.get("spr", 0))
+		if k < 1 or k > 3:
+			k = 1 + int(floor(o.get("seed", 0.0))) % 3
+		var tex = w3WomanTex(k)
+		var spr = w3Sprite(tex, 1.95, 400, 429)
+		n.add_child(spr)
+		if t == "womanDog":
+			spr.position.x = -0.45
+			var dog = Node3D.new()
+			n.add_child(dog)
+			dog.position = Vector3(0.65, 0, 0.1)
+			var dc = ["#b5793f", "#f2efe6", "#4a3a2e"][int(o.get("dog", 0)) % 3]
+			w3Prim(w3Box(0.3, 0.3, 0.7), dc, Vector3(0, 0.42, 0), dog)
+			w3Prim(w3Ball(0.2, 8), dc, Vector3(0, 0.66, 0.42), dog)
+			for lx in [-0.1, 0.1]:
+				for lz in [-0.25, 0.25]:
+					w3Prim(w3Box(0.09, 0.3, 0.09), dc, Vector3(lx, 0.15, lz), dog)
+			w3Prim(w3Box(0.06, 0.06, 0.25), dc, Vector3(0, 0.6, -0.42), dog)
+	elif t == "bottle":
+		var names = ["bottleWine", "bottleBeer", "bottleWhiskey", "bottleVodka"]
+		var tex = load_img("assets/" + names[int(o.get("variant", 0)) % 4] + ".png")
+		n = w3Sprite(tex, 1.35, tex.get_height(), tex.get_height() - 2)
+	elif t == "bin":
+		n = Node3D.new()
+		w3Prim(w3Cyl(0.42, 0.34, 1.05, 10), "#19b8a6", Vector3(0, 0.53, 0), n)
+		w3Prim(w3Cyl(0.46, 0.46, 0.12, 10), "#0f8f82", Vector3(0, 1.1, 0), n)
+	else:
+		n = Node3D.new()
+		w3Prim(w3Box(0.9, 1.0, 0.9), "#ff8a5c", Vector3(0, 0.5, 0), n)
+	return n
+
+func w3MakeSidewalk(it):
+	var n = null
+	if it.type == "tree":
+		n = w3Model("Palma")
+		n.rotation.y = it.seed * 1.7
+		n.scale = Vector3.ONE * 0.85
+	else:
+		n = Node3D.new()
+		var inward = -1.0 if it.x > 0 else 1.0
+		w3Prim(w3Cyl(0.06, 0.09, 4.2, 8), "#3a3f5c", Vector3(0, 2.1, 0), n)
+		w3Prim(w3Box(1.3, 0.09, 0.09), "#3a3f5c", Vector3(inward * 0.6, 4.2, 0), n)
+		w3Prim(w3Ball(0.2, 8), "#fff4c8", Vector3(inward * 1.2, 4.08, 0), n, 1.2)
+		w3Prim(w3Cyl(0.16, 0.2, 0.3, 8), "#2b2f47", Vector3(0, 0.15, 0), n)
+	return n
+
+func w3Sync():
+	var dt = w3dt
+	w3frame += 1
+	var d3 = distance * W3_SZ
+	for i in w3blocks.size():
+		w3blocks[i].position.z = fposmod(12.0 - 12.0 * i + d3 + 126.0, 144.0) - 126.0
+	# rider + scooter (the colour bought in the garage)
+	var skin = clampi(int(save.get("skin", 0)), 0, W3_SKINS.size() - 1)
+	if skin != w3skinShown:
+		if w3scooter != null:
+			w3scooter.queue_free()
+		w3scooter = w3Model(W3_SKINS[skin])
+		w3player.add_child(w3scooter)
+		w3skinShown = skin
+	var px = X3(player.x)
+	var lean = clampf((px - w3prevX) / maxf(dt, 0.001) * -0.022, -0.38, 0.38)
+	w3prevX = px
+	w3lean += (lean - w3lean) * minf(1.0, dt * 12.0)
+	var rz = w3lean
+	if drunkK > 0 and state == STATE.PLAY:
+		rz += sin(time * 2.2) * 0.1 * drunkK
+	w3crashT = minf(1.0, w3crashT + dt * 2.6) if (state == STATE.OVER and shake >= 0 and overReason != "Došla baterie!") else 0.0
+	var ck = 1.0 - (1.0 - w3crashT) * (1.0 - w3crashT)
+	w3player.position = Vector3(px, player.jumpY * W3_SY + 0.12 * sin(ck * PI), -0.8 * ck)
+	w3player.rotation = Vector3(-1.45 * ck, 2.38 * menuK, rz)
+	w3player.visible = not (state == STATE.PLAY and invulnT > 0 and int(floor(time * 14)) % 2 != 0)
+	# camera: chase view in play, close three-quarter view in the menu
+	var cx = px * 0.82
+	var k = menuK
+	var cp = Vector3(cx, 2.51, 3.44).lerp(Vector3(0.35, 1.5, 3.9), k)
+	var cl = Vector3(cx, 1.23, -3.6).lerp(Vector3(0, 0.95, 0), k)
+	if shake > 0 and state == STATE.OVER:
+		cp += Vector3(rnd() - 0.5, rnd() - 0.5, 0) * 0.3 * shake
+	w3cam.position = cp
+	w3cam.look_at(cl)
+	# objects of the logic
+	for o in obstacles:
+		var n = o.get("_n3")
+		if n == null or not is_instance_valid(n):
+			n = w3Track(w3MakeObstacle(o))
+			o["_n3"] = n
+		n.set_meta("seen", w3frame)
+		n.position = w3pos(o.x, 0.0, o.z)
+		n.visible = not o.get("got", false)
+	for c in likes:
+		var n = c.get("_n3")
+		if n == null or not is_instance_valid(n):
+			n = MeshInstance3D.new()
+			n.mesh = w3Heart()
+			w3Track(n)
+			c["_n3"] = n
+		n.set_meta("seen", w3frame)
+		var ly = c.fy if c.get("fly") else 0.8 + sin(c.t) * 0.06
+		n.position = w3pos(c.x, ly, c.z)
+		n.rotation.y = time * 2.6 + c.t
+	for en in energies:
+		var n = en.get("_n3")
+		if n == null or not is_instance_valid(n):
+			if en.get("helmet"):
+				n = Node3D.new()
+				w3Prim(w3Ball(0.36, 10), "#ff5a4d", Vector3.ZERO, n, 0.25)
+				w3Prim(w3Box(0.12, 0.4, 0.74), "#ffffff", Vector3(0, 0.12, 0), n)
+			elif en.get("viral"):
+				n = Node3D.new()
+				w3Prim(w3Ball(0.34, 10), "#b46bff", Vector3.ZERO, n, 0.8)
+				w3Prim(w3Cyl(0.5, 0.5, 0.06, 12), "#ffd23f", Vector3.ZERO, n, 0.5)
+			else:
+				n = w3Model("Baterie")
+				n.scale = Vector3.ONE * 1.25
+			w3Track(n)
+			en["_n3"] = n
+		n.set_meta("seen", w3frame)
+		n.position = w3pos(en.x, 0.85 + sin(en.t) * 0.06, en.z)
+		n.rotation.y = time * 2.0 + en.t
+	for it in sidewalkItems(-6, DRAW_DIST + 12):
+		var key = int(round((distance + it.z - 3) / SW_PERIOD)) * 4 + (0 if it.type == "lamp" else 2) + (1 if it.side > 0 else 0)
+		var n = w3sw.get(key)
+		if n == null or not is_instance_valid(n):
+			n = w3Track(w3MakeSidewalk(it))
+			w3sw[key] = n
+		n.set_meta("seen", w3frame)
+		n.position = w3pos(it.x, 0.0, it.z)
+	# free what the logic no longer has
+	var j = 0
+	while j < w3live.size():
+		var n = w3live[j]
+		if n.get_meta("seen") != w3frame:
+			n.queue_free()
+			w3live[j] = w3live[w3live.size() - 1]
+			w3live.pop_back()
+		else:
+			j += 1
+	if w3sw.size() > 80:
+		for key in w3sw.keys():
+			if not is_instance_valid(w3sw[key]) or w3sw[key].is_queued_for_deletion():
+				w3sw.erase(key)
+
+# 2D overlay: sparks / dust of the logic as small squares at their projected place
+func w3Particles():
+	for p in particles:
+		var v = w3pos(p.x, p.y, maxf(-1.0, p.z))
+		if w3cam.is_position_behind(v):
+			continue
+		var q = w3cam.unproject_position(v)
+		ctx.globalAlpha = maxf(0.0, minf(1.0, p.life * 2.4))
+		ctx.fillStyle = p.col
+		var s = maxf(2.5, 26.0 / maxf(1.0, w3cam.position.distance_to(v)))
+		ctx.fillRect(q.x - s, q.y - s, s * 2, s * 2)
+	ctx.globalAlpha = 1
+
+# distance pill of the HUD (replaces the mechanical odometer of the 2D version)
+func w3DistPill():
+	var og = odoGeom()
+	var s = og.s
+	var w = og.fw + og.uw
+	var h = og.fh
+	rr(og.x, og.y, w, h, h / 2.0)
+	ctx.fillStyle = "#fff2df"; ctx.fill()
+	ctx.lineWidth = maxf(1.5, 2 * s); ctx.strokeStyle = "rgba(36,29,92,0.25)"; ctx.stroke()
+	ctx.font = "800 " + js_str(17 * s) + "px " + FONT
+	ctx.textAlign = "center"; ctx.textBaseline = "middle"
+	ctx.fillStyle = "#211949"
+	ctx.fillText(js_str(int(floor(distance))) + " m", og.x + w / 2.0, og.y + h / 2.0 + 1)
+
+# coins: the currency (save.likes). A run pays 1 coin per like and 1 per W3_COIN_M metres.
+const W3_COIN_M = 25.0
+var distCoinsBanked = 0
+func runCoins():
+	return int(likeCount) + int(floor(distance / W3_COIN_M))
+func bankDistCoins():
+	var c = int(floor(distance / W3_COIN_M))
+	save.likes += c - distCoinsBanked
+	distCoinsBanked = c
+func buySkin(i):
+	i = int(i)
+	var owned = save.get("skins", [0])
+	if owned.has(i) or owned.has(float(i)):
+		save.skin = i
+		persist()
+		return true
+	if save.likes < W3_SKIN_COST[i]:
+		return false
+	save.likes -= W3_SKIN_COST[i]
+	owned.append(i)
+	save.skins = owned
+	save.skin = i
+	persist()
+	return true
+func skinOwned(i):
+	var owned = save.get("skins", [0])
+	return owned.has(int(i)) or owned.has(float(i))
+
+func render():
+	camLat = 0.0
+	w3Sync()
+	ctx.save()
+	w3Particles()
+	if state == STATE.PLAY:
+		drawCarWarnings()
+	for ft in floats:
+		var q = w3screen(ft.x, 1.75, 0.0)
+		ctx.globalAlpha = minf(1, ft.life * 2)
+		text(ft.text, q.x, q.y - (0.9 - ft.life) * 50 * ui(), 26 * ui(), ft.get("col") if ft.get("col") else "#c8ff4d")
+	ctx.globalAlpha = 1
+	ctx.restore()
+	drawSpeedLines()
+	if state != STATE.START:
+		drawHUD()
+	if state == STATE.PLAY and countdown > 0:
+		var n = maxi(1, int(ceil(countdown / 0.5)))
+		var k = fmod(countdown / 0.5, 1.0)
+		text(str(n), W / 2.0, H * 0.4, (90 + 40 * k) * ui(), "#ffd23f")
 

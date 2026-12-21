@@ -1,0 +1,27 @@
+POP RIDE  /  Low Poly Candy
+Český prototyp pro Godot 4.8
+
+Rozbal celý archiv a ve správci projektů Godotu importuj Candy/project.godot.
+Po dokončení importu spusť hru klávesou F5. Na počítači měň pruh šipkami
+vlevo a vpravo, na telefonu vodorovným tahem. Esc pozastaví jízdu.
+
+Sbírej mince a dobíjej baterii. Náraz ukončí jízdu. Za 100 herních mincí
+lze pokračovat po vybití. V menu otevřeš denní odměnu přes tlačítko s mincemi.
+Garáž umožňuje měnit zakoupené barvy. Volby, rekord a nákupy se ukládají
+lokálně do user://profil.json. Úkoly ukazují postup poslední jízdy.
+
+Navrhy obsahují čtyři vizuální předlohy po třech obrazovkách.
+Ceny a odměny jsou ilustrativní. Prototyp používá jednodušší rozhraní,
+jednu denní odměnu a šest barev stejného stroje. Hudba, zvuky, animace
+kostry, výplaty za úkoly a vylepšování parametrů nejsou implementované.
+
+Candy/models obsahuje samostatné GLB v metrech. Jezdec a koloběžka
+patří do stejného počátku a míří podél záporné osy Z. Mince a baterie
+mají počátek uprostřed. Silnice měří 12 m a středy pruhů leží na X −3, 0 a 3.
+Kolize vyhodnocuje Hra.gd podle vzdálenosti. Scéna vzniká až za běhu.
+
+Volitelná úprava geometrie v Blenderu 4.3
+Uprav model.py a v kořenové složce rozbaleného archivu spusť
+blender --background --python model.py
+Tím přepíšeš stejnojmenné soubory v Candy/models. Předem zálohuj vlastní změny.
+Jednotlivé GLB lze do Blenderu importovat i samostatně.

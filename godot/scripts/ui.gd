@@ -44,6 +44,8 @@ var sheetKind = ""
 var statsTab = "stats"
 var resetArmed = false
 
+# garage swatches, in the order of game.W3_SKIN_NAMES
+const SKIN_COLORS = ["#ff6b5e", "#3fd0b0", "#ffd83a", "#2fa8e8", "#ffb38a", "#a6e04a"]
 const SHOP_COST = [100, 250, 600, 1500, 3500]
 var SHOP = [
 	{"cat": "perm", "k": "batt", "name": "Výdrž baterie", "desc": "Baterie se vybíjí o 5 % pomaleji za každou úroveň (až −25 %)", "max": 5, "fixed": -1},
@@ -130,6 +132,10 @@ var overNew: Box
 var overNewWrap: MarginContainer
 var overStatsWrap: MarginContainer
 var overL: Label
+var overD: Label
+var overC: Label
+var overStats: BoxContainer
+var overRows = []    # [{"box", "name"}] stat rows of the results card
 var overB: Label
 var reviveWrap: MarginContainer
 var ghostWraps = []
@@ -407,6 +413,29 @@ class Bar extends Control:
 		var w = maxf(size.x * clampf(frac, 0, 1), size.y if frac > 0.0 else 0.0)
 		if w > 0.5:
 			draw_style_box(GameUI.sbox(c, r4), Rect2(0, 0, w, size.y))
+
+
+class Swatch extends Control:
+	# colour sample of the garage: filled circle with a darker rim and a soft highlight; 'on' adds a white check
+	var c = Color.WHITE
+	var on = false
+
+	func _init():
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(50, 50)
+
+	func _draw():
+		var ctr = size * 0.5
+		var r = minf(size.x, size.y) * 0.5
+		draw_circle(ctr + Vector2(0, 2), r - 1.0, c.darkened(0.42), true, -1.0, true)
+		draw_circle(ctr, r - 1.0, c.darkened(0.2), true, -1.0, true)
+		draw_circle(ctr, r - 4.0, c, true, -1.0, true)
+		draw_circle(ctr + Vector2(-r * 0.3, -r * 0.34), r * 0.17, Color(1, 1, 1, 0.55), true, -1.0, true)
+		if on:
+			var k = r / 25.0
+			var pts = PackedVector2Array([ctr + Vector2(-9, 1) * k, ctr + Vector2(-3, 7) * k, ctr + Vector2(9, -6) * k])
+			draw_polyline(pts, GameUI.NAVY, 8.0 * k, true)
+			draw_polyline(pts, GameUI.WHITE, 4.5 * k, true)
 
 
 class Dot extends Control:
@@ -736,7 +765,7 @@ func _build_menu():
 	sq.custom_minimum_size = Vector2(46, 46)
 	sq.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	sq.clicked.connect(func(): _sfx("ui"); openSheet("settings"))
-	var chL = chip("heart", HEART, ["0"])
+	var chL = chip("coin", WHITE, ["0"])
 	walletLbl = chL.get_child(0).get_child(1)
 	var chB = chip("cup", Color("#f0a400"), ["0"])
 	bestLbl = chB.get_child(0).get_child(1)
@@ -804,12 +833,13 @@ func _build_menu():
 	playWrap = marg(playBtn, 0, 0, 0, 18)
 	col.add_child(playWrap)
 
-	# secondary cream tiles: missions / help / stats / shop
+	# secondary cream tiles: missions / help / stats / garage / shop
 	bottomRow = hbox(8)
 	bottomRow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var defs = [["target", "Mise", "missions", Color("#ef3d6f")],
 		["help", "Jak hrát", "help", Color("#6f4df0")],
 		["chart", "Statistiky", "stats", Color("#0fa596")],
+		["scooter", "Garáž", "garage", Color("#2f8fe8")],
 		["cart", "Obchod", "shop", Color("#f08a00")]]
 	for w in defs:
 		var ic = icon(w[0], 26, w[3])
@@ -981,17 +1011,18 @@ func _build_pause():
 	_card(pauseScr, null, _center_content([_over_title("Pauza", TEAL), _gap(0, 14), resume, quit]), CENTER_W)
 
 
-# one stat tile of the results card: icon on the left, value on the right
-func _over_stat(ic: String, icColor: Color, parts: Array) -> Box:
-	var vals = hbox(1)
-	for p in parts:
-		vals.add_child(lbl(p, 18, NAVY, 900))
+# one stat row of the results card: icon + name on the left, value on the right (landscape: compact pill, no name)
+func _over_stat(ic: String, icColor: Color, text: String) -> Label:
+	var nm = lbl(text, 15, NAVY, 800)
+	var val = lbl("0", 17, NAVY, 900)
 	var sp = Control.new()
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var b = box({"fill_a": ROW, "bw": 2.0, "bc": ROW_BC, "rad": pill(), "pad": Vector4(10, 4, 14, 4)}, [hbox(6, [icon(ic, 22, icColor), sp, vals])])
+	var b = box({"fill_a": ROW, "bw": 2.0, "bc": ROW_BC, "rad": pill(), "pad": Vector4(10, 3, 14, 3)}, [hbox(8, [icon(ic, 21, icColor), nm, sp, val])])
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return b
+	overRows.append({"box": b, "name": nm})
+	overStats.add_child(b)
+	return val
 
 
 func _build_over():
@@ -1006,13 +1037,17 @@ func _build_over():
 	overSub = lbl("skóre", 12, Color(NAVY, 0.6), 900, false, {"upper": true, "spacing": 1, "align": HORIZONTAL_ALIGNMENT_CENTER})
 	overNew = box({"fill_a": PALE, "bw": 2.0, "bc": PALE_BC, "rad": pill(), "pad": Vector4(14, 2, 14, 2)}, [lbl("★ Nový rekord!", 15, NAVY, 900)])
 	overNewWrap = marg(overNew, 0, 6, 0, 0)
-	var chL = _over_stat("heart", HEART, ["+", "0"])
-	overL = chL.get_child(0).get_child(2).get_child(1)
-	var chB = _over_stat("cup", Color("#f0a400"), ["0"])
-	overB = chB.get_child(0).get_child(2).get_child(0)
-	var st = hbox(8, [chL, chB])
-	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	overStatsWrap = marg(st, 0, 12, 0, 14)
+	# best score: small line under the "skóre" caption (hidden on a new record: the chip says it)
+	overB = lbl("", 13, Color(NAVY, 0.7), 800, false, {"align": HORIZONTAL_ALIGNMENT_CENTER})
+	overStats = BoxContainer.new()
+	overStats.vertical = true
+	overStats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overStats.add_theme_constant_override("separation", 5)
+	overStats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overD = _over_stat("pin", TEAL, "Vzdálenost")
+	overL = _over_stat("heart", HEART, "Lajky")
+	overC = _over_stat("coin", WHITE, "Mince")
+	overStatsWrap = marg(overStats, 0, 12, 0, 14)
 	overStatsWrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var revive = btn({"fill_a": Color("#3fe0cd"), "fill_b": Color("#17bfad"), "bw": 2.0, "bc": Color("#10a595"), "shadow": 5.0, "shadow_c": Color("#0b8577"), "rad": pill(), "pad": Vector4(18, 8, 18, 8), "gloss": true},
 		[lbl("Jet dál (reklama)", 18, NAVY, 900)])
@@ -1031,7 +1066,7 @@ func _build_over():
 	var mn = _ghost_btn("Menu")
 	mn.get_child(0).clicked.connect(func(): _sfx("ui"); game.goMenu())
 	overBig = marg(overSWrap, 0, 10, 0, 6)
-	_card(overScr, null, _center_content([_over_title("Konec hry", Color("#ff6b5b")), _gap(0, 2), overR, overBig, overSub, overNewWrap, overStatsWrap, reviveWrap, again, mn]), CENTER_W)
+	_card(overScr, null, _center_content([_over_title("Konec hry", Color("#ff6b5b")), _gap(0, 2), overR, overBig, overSub, overB, overNewWrap, overStatsWrap, reviveWrap, again, mn]), CENTER_W)
 
 
 func _build_sheet():
@@ -1128,6 +1163,12 @@ func _layout():
 		l.add_theme_font_size_override("font_size", 26 if land else 34)
 	overS.add_theme_font_size_override("font_size", 32 if land else 50)
 	overSub.visible = not land
+	overStats.vertical = not land
+	overStats.add_theme_constant_override("separation", 6 if land else 5)
+	for e in overRows:
+		e.name.visible = not land
+		e.box.pad = Vector4(8, 2, 10, 2) if land else Vector4(10, 3, 14, 3)
+		e.box.refresh()
 	set_marg(overBig, 0, 4 if land else 10, 0, 6)
 	set_marg(reviveWrap, 0, 0, 0, 7 if land else 9)
 	for gw in ghostWraps:
@@ -1157,9 +1198,19 @@ func _fit_bottom():
 			l.add_theme_font_override("font", F(900, false, 0, fs))
 			l.add_theme_font_size_override("font_size", fs)
 			b.ics[0][0].custom_minimum_size = Vector2(isz, isz)
+			b.custom_minimum_size.x = 0
 			tot += b.get_combined_minimum_size().x
 		if tot <= avail:
 			break
+	# equal tile widths when every tile fits its share of the row
+	var share = floorf((avail - 8.0 * (wideBtns.size() - 1)) / wideBtns.size())
+	var eq = true
+	for b in wideBtns:
+		if b.get_combined_minimum_size().x > share:
+			eq = false
+	if eq:
+		for b in wideBtns:
+			b.custom_minimum_size.x = share
 
 
 func _size_logo():
@@ -1297,8 +1348,11 @@ func showOver():
 	game.overShown = true
 	overR.text = str(game.overReason)
 	overS.text = str(int(game.score))
-	overL.text = str(int(game.likeCount))
-	overB.text = str(int(game.best))
+	overD.text = fmtNum(game.distance) + "\u00a0m"
+	overL.text = "+" + fmtNum(game.likeCount)
+	overC.text = "+" + fmtNum(game.runCoins())
+	overB.text = "Rekord " + fmtNum(game.best)
+	overB.visible = not bool(game.newBest)
 	overNew.visible = bool(game.newBest)
 	syncUI()
 
@@ -1309,8 +1363,8 @@ func shopCost(it: Dictionary, l) -> int:
 	return SHOP_COST[int(l)]
 
 
-func _heart_parts(color: Color, text: String, size := 16.0) -> Array:
-	return [icon("heart", size * 1.1, HEART), lbl(text, size, color, 900)]
+func _coin_parts(color: Color, text: String, size := 16.0) -> Array:
+	return [icon("coin", size * 1.15), lbl(text, size, color, 900)]
 
 
 # small pill button in a sheet row: yellow (on) / muted cream (off); bg = custom flat colour
@@ -1408,9 +1462,80 @@ func renderShopSection(cat: String) -> Array:
 			b = smBtn([smText("Max", false)], false, true)
 		else:
 			var idx = i
-			b = smBtn(_heart_parts(NAVY, str(cost)), true, game.save.likes < cost, func(): _buy(idx))
+			b = smBtn(_coin_parts(NAVY, str(cost)), true, game.save.likes < cost, func(): _buy(idx))
 		out.append(itRow(tx, b))
 	return out
+
+
+# pale pill with the coin bank (top row of the shop / garage sheets)
+func _bank_chip() -> Box:
+	var ch = chip("coin", WHITE, [fmtNum(game.save.likes)])
+	ch.shadow = 0.0
+	ch.fill_a = PALE
+	ch.bc = PALE_BC
+	return ch
+
+
+# garage: 2-column grid of scooter colours (game.W3_SKIN_NAMES / W3_SKIN_COST)
+func renderGarage() -> Array:
+	var sel = int(game.save.get("skin", 0))
+	var grid = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for i in game.W3_SKIN_NAMES.size():
+		var owned = bool(game.skinOwned(i))
+		var cost = int(game.W3_SKIN_COST[i])
+		var cant = not owned and game.save.likes < cost
+		var sw = Swatch.new()
+		sw.c = Color(SKIN_COLORS[i % SKIN_COLORS.size()])
+		sw.on = i == sel
+		sw.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var nm = lbl(str(game.W3_SKIN_NAMES[i]), 16, NAVY, 900)
+		nm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var tag: Box
+		if i == sel:
+			tag = box({"fill_a": TEAL, "bw": 2.0, "bc": TEAL_D, "rad": pill(), "pad": Vector4(12, 2, 12, 3)}, [lbl("Vybráno", 14, WHITE, 900)])
+		elif owned:
+			tag = box({"fill_a": YEL_A, "fill_b": YEL_B, "bw": 2.0, "bc": YEL_BC, "rad": pill(), "pad": Vector4(14, 2, 14, 3)}, [lbl("Vybrat", 14, NAVY, 900)])
+		else:
+			var d = {"fill_a": SOFT, "bw": 2.0, "bc": SOFT_BC, "rad": pill(), "pad": Vector4(9, 2, 12, 3)}
+			if not cant:
+				d = {"fill_a": YEL_A, "fill_b": YEL_B, "bw": 2.0, "bc": YEL_BC, "rad": pill(), "pad": Vector4(9, 2, 12, 3)}
+			tag = box(d, [hbox(4, _coin_parts(NAVY, fmtNum(cost), 14))])
+		tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var st = {"fill_a": ROW, "bw": 2.0, "bc": ROW_BC, "shadow": 4.0, "shadow_c": SOFT_BC, "rad": pill(18), "pad": Vector4(6, 10, 6, 10)}
+		if i == sel:
+			st.fill_a = Color("#e3f7f3")
+			st.bc = TEAL
+			st.bw = 3.0
+			st.pad = Vector4(5, 9, 5, 9)
+			st.shadow_c = TEAL_D
+		var b = btn(st, [vbox(5, [sw, nm, marg(tag, 0, 2, 0, 0)])])
+		b.lbls = [[nm, NAVY]]
+		b.ics = []
+		b.stop = false
+		b.press_shift = 3.0
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.set_disabled(cant)
+		var idx = i
+		b.clicked.connect(func(): _skin_click(idx))
+		grid.add_child(b)
+	return [itRow(txCol(null, "Vyber barvu skútru. Nové barvy koupíš za mince z jízd."), _bank_chip()), marg(grid, 0, 2, 0, 8)]
+
+
+func _skin_click(i: int):
+	var sel = int(game.save.get("skin", 0))
+	var had = bool(game.skinOwned(i))
+	if i == sel and had:
+		return
+	if game.buySkin(i):
+		_sfx("ui" if had else "buy")
+		_buzz(10 if had else 20)
+	renderSheet()
+	syncUI()
 
 
 func permRefundTotal() -> int:
@@ -1425,14 +1550,14 @@ func permRefundTotal() -> int:
 
 func renderResetRow() -> Array:
 	var refund = permRefundTotal()
-	var desc = ("Vrátí všechny trvalé úrovně na 0 a připíše +" + str(refund) + " lajků zpět. Zásoby na jízdu zůstanou.") if refund > 0 else "Nemáš žádná nakoupená trvalá vylepšení."
+	var desc = ("Vrátí všechny trvalé úrovně na 0 a připíše +" + str(refund) + " mincí zpět. Zásoby na jízdu zůstanou.") if refund > 0 else "Nemáš žádná nakoupená trvalá vylepšení."
 	var b
 	if refund == 0:
 		b = smBtn([smText("Reset", false)], false, true)
 	elif not resetArmed:
 		b = smBtn([smText("Reset", true)], true, false, _reset_click)
 	else:
-		b = smBtn([lbl("Potvrdit +", 15, WHITE, 900), icon("heart", 17, WHITE), lbl(str(refund), 15, WHITE, 900)],
+		b = smBtn([lbl("Potvrdit +", 15, WHITE, 900), icon("coin", 18), lbl(str(refund), 15, WHITE, 900)],
 			true, false, _reset_click, Color("#e0364a"))
 	var small = vbox(0, [lbl(desc, 13, Color(NAVY, 0.72), 600, false, {"wrap": true})])
 	if resetArmed and refund > 0:
@@ -1448,7 +1573,7 @@ func helpText() -> String:
 		"|[NM]Na klávesnici" + \
 		"|[em]← → / A D[/em] – změna pruhu|[em]↑ / W / mezerník[/em] – skok, [em]↓ / S[/em] – rychlý dopad|[em]Esc / P[/em] – pauza" + \
 		"|[NM]Pravidla" + \
-		"|Sbírej [em]lajky[/em] (+100 bodů) – v obchodě za ně koupíš trvalá vylepšení i zásoby na další jízdu." + \
+		"|Sbírej [em]lajky[/em] (+100 bodů). Za každý lajk a každých 25 m jízdy dostaneš [em]minci[/em] – za mince koupíš v obchodě trvalá vylepšení i zásoby na další jízdu a v garáži barvy skútru." + \
 		"|Baterie se vybíjí, dobíjej ji [em]powerbankami[/em]." + \
 		"|[em]Overcharge (100–120 %)[/em]: rychlejší jízda a 2× body za lajky; nad [em]130 %[/em] baterie vzplane (s chlazením až 145 %)!" + \
 		"|[em]Přeskočení překážky[/em] (opilec, díra, skvrna): +50 bodů, řetězením skoků až [em]×5[/em] (+250 bodů)!" + \
@@ -1495,7 +1620,7 @@ func renderMissions() -> Array:
 		var done = p >= tg
 		var idx = i
 		var tx = txCol(str(m.text.call(tg)), str(p) + " / " + str(tg) + " · úroveň " + str(int(game.save.m[i].l) + 1), float(p) / tg)
-		var parts = _heart_parts(NAVY, "+" + str(int(game.mReward(i))))
+		var parts = _coin_parts(NAVY, "+" + str(int(game.mReward(i))))
 		out.append(itRow(tx, smBtn(parts, true, false, func(): _claim(idx)) if done else rewardChip(parts)))
 	return out
 
@@ -1505,16 +1630,15 @@ func renderSheet():
 	var kids = []
 	if sheetKind == "shop":
 		title = "Obchod"
-		var ch = chip("heart", HEART, [str(int(game.save.likes))])
-		ch.shadow = 0.0
-		ch.fill_a = PALE
-		ch.bc = PALE_BC
-		kids.append(itRow(txCol(null, "Lajky z jízd tu utratíš za trvalá vylepšení i zásoby na jízdu."), ch))
+		kids.append(itRow(txCol(null, "Mince z jízd tu utratíš za trvalá vylepšení i zásoby na jízdu."), _bank_chip()))
 		kids.append(h3("Trvalá vylepšení"))
 		kids.append_array(renderShopSection("perm"))
 		kids.append(h3("Zásoby na jízdu"))
 		kids.append_array(renderShopSection("cons"))
 		kids.append_array(renderResetRow())
+	elif sheetKind == "garage":
+		title = "Garáž"
+		kids = renderGarage()
 	elif sheetKind == "missions":
 		title = "Mise"
 		kids = renderMissions()
@@ -1594,9 +1718,11 @@ func _diff_click(id):
 
 
 func _quit_click():
-	# leaving a run from pause still banks the likes collected so far
+	# leaving a run from pause still banks the coins earned so far (likes + distance)
 	game.save.likes += game.likeCount - game.likesBanked
 	game.likesBanked = game.likeCount
+	if game.has_method("bankDistCoins"):
+		game.bankDistCoins()
 	game.bankRunStats()
 	game.persist()
 	_sfx("ui")
