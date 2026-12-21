@@ -2,7 +2,7 @@
 
 const player = { lane: 0, x: 0, fromX: 0, targetX: 0, moveT: 1, jumpY: 0, vy: 0, onGround: true, lean: 0, bob: 0 };
 let obstacles = [], likes = [], particles = [];
-let distance = 0, likeCount = 0, score = 0;
+let distance = 0, likeCount = 0, score = 0, bonusScore = 0;
 let speed = 0, baseSpeed = 9, maxSpeed = 26;
 let energies = [], floats = [];
 let helmetLastCycle = 0;      // last block cycle that spawned a road helmet (0 = none yet; cycle 0 never spawns)
@@ -37,6 +37,11 @@ let menuK = 1;                // 1 = menu camera (world lifted above the buttons
 const BATT_DRAIN = 4.3;        // % per second, constant regardless of speed -> ~23 s for a full battery
 const ENERGY_CHARGE = 30;      // % restored by one energy pickup
 const ENERGY_EVERY = 3;        // an energy pickup after every 3rd obstacle row
+const BATT_OVERCHARGE = 100;   // % above which Overcharge activates (+15 % speed, 2x like points)
+const BATT_CRIT = 120;         // % above which critical overheat zone starts (2x drain)
+const BATT_MAX = 130;          // % above which the battery catches fire
+const OVERCHARGE_SPEED = 1.15; // +15 % speed while battery > 100 %
+let overK = 0, overSparkT = 0; // eased Overcharge aura intensity + spark/smoke emit timer
 
 const DRAW_DIST = 70;
 const GRAV = 30, JUMP_V = 8.5; // air time ~0.57 s, peak ~1.2 – clears low barriers (h 0.55)
@@ -46,7 +51,7 @@ function reset() {
   player.jumpY = 0; player.vy = 0; player.onGround = true; player.lean = 0;
   obstacles = []; likes = []; particles = []; energies = []; floats = [];
   trafficReset(); xsAmbReset();
-  distance = 0; likeCount = 0; score = 0;
+  distance = 0; likeCount = 0; score = 0; bonusScore = 0; overK = 0; overSparkT = 0;
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
@@ -74,6 +79,7 @@ function reviveGame() {
     if (o.type === 'woman' || o.type === 'womanDog') obstacles.splice(i, 1); else o.got = true;   // the grace period never protects against a girl
   }
   if (battery < 50) battery = battery <= 0 ? 100 : 50;               // empty battery: recharge, so the rider does not die again right away
+  if (battery > BATT_OVERCHARGE) battery = 80;                       // after battery fire: cool back into the safe normal zone
   player.jumpY = 0; player.vy = 0; player.onGround = true;
   resetRiderAnim();                                                  // upright on the scooter again
   shake = 0; overTimer = 0; overReason = ''; overShown = false; newBest = false; touch = null;

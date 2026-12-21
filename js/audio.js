@@ -28,6 +28,7 @@ const sfx = {
   crash: () => beep(170, 0.45, 'sawtooth', 0.12, 40),
   shield: () => beep(240, 0.3, 'square', 0.07, 900),
   viral: () => { beep(523, 0.11, 'triangle', 0.07, 784); setTimeout(() => beep(784, 0.18, 'triangle', 0.07, 1175), 90); },
+  overheat: () => { beep(260, 0.35, 'sawtooth', 0.11, 55); setTimeout(() => beep(120, 0.45, 'square', 0.09, 32), 70); },
   horn: () => { beep(392, 0.38, 'square', 0.045); beep(494, 0.38, 'square', 0.035); },
   // car from behind: a deeper, harsher double honk (short + long), so it is told apart from the oncoming horn by ear
   hornBack: () => {

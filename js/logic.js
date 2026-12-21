@@ -162,7 +162,7 @@ function update(dt) {
 
   // particles always
   for (const p of particles) {
-    p.life -= dt; p.vy -= (p.sparkle ? 3.5 : 14) * dt;
+    p.life -= dt; p.vy -= (p.smoke ? -1.8 : (p.sparkle ? 3.5 : 14)) * dt;
     p.x += p.vx * dt * 0.3; p.y += p.vy * dt; p.z += p.vz * dt;
   }
   particles = particles.filter(p => p.life > 0);
@@ -185,15 +185,48 @@ function update(dt) {
     drunkK = drunkK < target ? Math.min(target, drunkK + step) : Math.max(target, drunkK - step);
   }
   speed *= 1 - (1 - DEBUFF_SLOW) * drunkK;
+  if (battery > BATT_OVERCHARGE) speed *= OVERCHARGE_SPEED;        // Overcharge (>100 %): +15 % speed (still respects drunk slowdown)
   if (brocT > 0) brocT = Math.max(0, brocT - dt);                 // broccoli: head grows in / shrinks back in 0.4 s
   brocK = brocT > 0 ? Math.min(1, brocK + dt / 0.4) : Math.max(0, brocK - dt / 0.4);
   if (viralT > 0) viralT = Math.max(0, viralT - dt);               // Virál magnet aura eases in/out in 0.35 s
   viralK = viralT > 0 ? Math.min(1, viralK + dt / 0.35) : Math.max(0, viralK - dt / 0.35);
+  overK = battery > BATT_OVERCHARGE ? Math.min(1, overK + dt / 0.3) : Math.max(0, overK - dt / 0.3);
   const dz = speed * dt;
-  battery -= BATT_DRAIN * (1 - 0.05 * save.batt) * dt;
+  const drain = battery > BATT_CRIT
+    ? BATT_DRAIN * 2.0                                             // critical (>120 %): 8.6 %/s regardless of save.batt
+    : BATT_DRAIN * (1 - 0.05 * save.batt) * (battery > BATT_OVERCHARGE ? 1.5 : 1);
+  battery -= drain * dt;
   if (battery <= 0) { battery = 0; gameOver('Došla baterie!'); return; }
+  if (battery > BATT_OVERCHARGE) {
+    overSparkT += dt;
+    const crit = battery > BATT_CRIT;
+    const iv = crit ? 0.055 : 0.11;
+    if (overSparkT >= iv && particles.length < 100) {
+      overSparkT = 0;
+      if (crit) {
+        particles.push({
+          x: player.x + (Math.random() - 0.5) * 0.32, y: 0.25 + Math.random() * 0.3, z: 0.05,
+          vx: (Math.random() - 0.5) * 1.8, vy: 0.9 + Math.random() * 1.1, vz: -0.6,
+          life: 0.55, col: '#2f2f36', smoke: true
+        });
+        particles.push({
+          x: player.x + (Math.random() - 0.5) * 0.38, y: 0.3 + Math.random() * 0.55, z: 0,
+          vx: (Math.random() - 0.5) * 3.8, vy: 1.4 + Math.random() * 2.0, vz: 0,
+          life: 0.34, col: Math.random() < 0.5 ? '#ff4b2b' : '#ffd23f', sparkle: true
+        });
+      } else {
+        particles.push({
+          x: player.x + (Math.random() - 0.5) * 0.48, y: 0.35 + Math.random() * 0.75, z: 0,
+          vx: (Math.random() - 0.5) * 2.4, vy: 0.8 + Math.random() * 1.4, vz: 0,
+          life: 0.30, col: Math.random() < 0.65 ? '#38f6ff' : '#ffffff', sparkle: true
+        });
+      }
+    }
+  } else {
+    overSparkT = 0;
+  }
   distance += dz * 1.0;
-  score = Math.floor(distance) + likeCount * 100;
+  score = Math.floor(distance) + likeCount * 100 + bonusScore;
 
   // oil on the tyres: lane changes are slow and wobbly for a while
   if (slipT > 0) slipT = Math.max(0, slipT - dt);
@@ -330,7 +363,11 @@ function update(dt) {
       : (Math.abs(c.z) < 0.9 && Math.abs(c.x - player.x) < 0.55 && player.jumpY < 1.3);
     if (hit) {
       c.got = true; likeCount++; save.stats.totalLikes++; sfx.like();
-      score = Math.floor(distance) + likeCount * 100;
+      if (battery > BATT_OVERCHARGE) {
+        bonusScore += 100;
+        floats.push({ x: c.x, y: 1.45, z: 0, life: 0.75, text: '+200', col: '#38f6ff' });
+      }
+      score = Math.floor(distance) + likeCount * 100 + bonusScore;
       const py = c.fly ? c.fy : 0.8;
       for (let i = 0; i < 6; i++) particles.push({
         x: c.x, y: py, z: Math.max(0, c.z),
@@ -360,10 +397,52 @@ function update(dt) {
         for (let i = 0; i < 14; i++) particles.push({ x: e.x, y: 0.9, z: e.z, vx: (Math.random() - 0.5) * 6, vy: 2 + Math.random() * 3.5, vz: 0, life: 0.55, col: i % 2 ? '#9fe8ff' : '#ffd23f' });
       } else {
         const charge = ENERGY_CHARGE + 4 * save.charge;
-        battery = Math.min(100, battery + charge);
-        save.m[2].p++; save.stats.batteries++; sfx.energy(); buzz(25);
-        floats.push({ x: e.x, y: 1.6, z: 0, life: 0.9, text: '+' + charge + ' %' });
-        for (let i = 0; i < 10; i++) particles.push({ x: e.x, y: 0.9, z: e.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#b6ff4a' : '#fff35a' });
+        const prevBatt = battery;
+        let newBattery;
+        if (battery < BATT_OVERCHARGE) {
+          const toFull = BATT_OVERCHARGE - battery;
+          if (charge <= toFull) newBattery = battery + charge;
+          else {
+            const overflow = charge - toFull;
+            const overAdd = Math.min(15, overflow * 0.5);
+            newBattery = BATT_OVERCHARGE + overAdd;
+          }
+        } else {
+          const overAdd = Math.min(15, charge * 0.5);
+          newBattery = battery + overAdd;
+        }
+        save.m[2].p++; save.stats.batteries++;
+        if (newBattery > BATT_MAX) {
+          battery = BATT_MAX;
+          sfx.overheat(); buzz([80, 40, 140]);
+          for (let i = 0; i < 24; i++) {
+            const smk = i % 3 === 0;
+            particles.push({
+              x: player.x + (Math.random() - 0.5) * 0.35, y: 0.35 + Math.random() * 0.5, z: 0,
+              vx: (Math.random() - 0.5) * (smk ? 2.4 : 6.5), vy: smk ? 1.4 + Math.random() * 1.6 : 2.5 + Math.random() * 4.5, vz: (Math.random() - 0.5) * 3,
+              life: smk ? 0.9 + Math.random() * 0.4 : 0.65 + Math.random() * 0.35,
+              col: smk ? '#2b2b30' : (i % 2 ? '#ff4b2b' : '#ffd23f'),
+              smoke: smk, sparkle: !smk
+            });
+          }
+          gameOver('Baterie vzplanula!');
+          break;
+        }
+        const added = Math.round(newBattery - prevBatt);
+        battery = newBattery;
+        sfx.energy(); buzz(25);
+        if (battery > BATT_CRIT) {
+          floats.push({ x: e.x, y: 1.6, z: 0, life: 1.0, text: '+' + added + ' % PŘEBITÍ!', col: '#ff6b4a' });
+        } else if (battery > BATT_OVERCHARGE) {
+          floats.push({ x: e.x, y: 1.6, z: 0, life: 1.0, text: '+' + added + ' % OVERCHARGE!', col: '#38f6ff' });
+        } else {
+          floats.push({ x: e.x, y: 1.6, z: 0, life: 0.9, text: '+' + added + ' %' });
+        }
+        for (let i = 0; i < 10; i++) particles.push({
+          x: e.x, y: 0.9, z: e.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5,
+          col: battery > BATT_CRIT ? (i % 2 ? '#ff4b2b' : '#ffd23f') : (battery > BATT_OVERCHARGE ? (i % 2 ? '#38f6ff' : '#ffffff') : (i % 2 ? '#b6ff4a' : '#fff35a')),
+          sparkle: battery > BATT_OVERCHARGE
+        });
       }
     }
   }
