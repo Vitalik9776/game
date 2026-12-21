@@ -193,8 +193,12 @@ function update(dt) {
   overK = battery > BATT_OVERCHARGE ? Math.min(1, overK + dt / 0.3) : Math.max(0, overK - dt / 0.3);
   const dz = speed * dt;
   const drain = battery > BATT_CRIT
-    ? BATT_DRAIN * 2.0                                             // critical (>120 %): 8.6 %/s regardless of save.batt
-    : BATT_DRAIN * (1 - 0.05 * save.batt) * (battery > BATT_OVERCHARGE ? 1.5 : 1);
+    ? BATT_DRAIN * 1.4                                             // critical (>120 %): 6.02 %/s regardless of save.batt
+    : BATT_DRAIN * (1 - 0.05 * save.batt);                         // normal & Overcharge (<=120 %): 1x drain
+  if (jumpComboT > 0) {
+    jumpComboT = Math.max(0, jumpComboT - dt);
+    if (jumpComboT === 0) jumpCombo = 0;
+  }
   battery -= drain * dt;
   if (battery <= 0) { battery = 0; gameOver('Došla baterie!'); return; }
   if (battery > BATT_OVERCHARGE) {
@@ -331,7 +335,19 @@ function update(dt) {
       for (let i = 0; i < 10; i++) particles.push({ x: o.x, y: 0.6, z: o.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#b46bff' : '#ffb347' });
       continue;
     }
-    if (t.low && player.jumpY > t.h + 0.05) { if (o.type === 'drunk' && !o.jumped) { o.jumped = true; save.stats.drunksJumped++; } continue; }
+    if (t.low && player.jumpY > t.h + 0.05) {
+      if (!o.jumped) {
+        o.jumped = true;
+        if (o.type === 'drunk') save.stats.drunksJumped++;
+        jumpCombo = Math.min(JUMP_COMBO_MAX, jumpCombo + 1);
+        jumpComboT = JUMP_COMBO_T;
+        const pts = JUMP_BASE_PTS * jumpCombo;
+        bonusScore += pts;
+        score = Math.floor(distance) + likeCount * 100 + bonusScore;
+        floats.push({ x: o.x, y: 1.5, z: 0, life: 0.9, text: jumpCombo > 1 ? '+' + pts + ' (×' + jumpCombo + ')' : '+' + pts, col: '#ffe36a' });
+      }
+      continue;
+    }
     if (o.type === 'oil') {
       // slippery: no crash, but the wheels slide for a while
       if (o.got || o.used) continue;
@@ -346,7 +362,7 @@ function update(dt) {
     if (save.shields > 0 && !girl) {
       // helmet: survive one crash, knock the obstacle away
       save.shields--; save.stats.helmetSaves++; persist();
-      o.got = true; invulnT = 1.5; shake = 0;
+      o.got = true; invulnT = 1.5; shake = 0; jumpCombo = 0; jumpComboT = 0;
       sfx.shield(); buzz(70);
       floats.push({ x: player.x, y: 1.6, z: 0, life: 1.1, text: 'Helma tě zachránila!', col: '#9fe8ff' });
       for (let i = 0; i < 14; i++) particles.push({ x: o.x, y: 0.7, z: o.z, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: 0, life: 0.6, col: i % 2 ? '#9fe8ff' : '#ffffff' });
@@ -404,11 +420,11 @@ function update(dt) {
           if (charge <= toFull) newBattery = battery + charge;
           else {
             const overflow = charge - toFull;
-            const overAdd = Math.min(15, overflow * 0.5);
+            const overAdd = Math.min(18, overflow * 0.65);
             newBattery = BATT_OVERCHARGE + overAdd;
           }
         } else {
-          const overAdd = Math.min(15, charge * 0.5);
+          const overAdd = Math.min(18, charge * 0.65);
           newBattery = battery + overAdd;
         }
         save.m[2].p++; save.stats.batteries++;

@@ -104,8 +104,25 @@ function drawHUDInner() {
   text('Lajky: ' + likeCount, lx + hr * 2 + 7 * s, ly, 22 * s, '#ffb3d9', 'left');
   if (save.shields > 0) text('Helma ×' + save.shields, lx, row2Y + 56 * s, 19 * s, '#9fe8ff', 'left');
 
-  // right column below #btnPause: mechanical odometer (odometer.js)
+  // right column below #btnPause: mechanical odometer (odometer.js) + optional jump combo badge directly underneath
   drawOdometer();
+  if (state === STATE.PLAY && jumpCombo > 0 && jumpComboT > 0) {
+    const og = odoGeom();
+    const bw = Math.max(og.fw + og.uw, 96 * s), bh = 28 * s;
+    const bx = W - 10 - bw, by = og.y + og.fh + 6 * s;
+    const maxC = jumpCombo >= JUMP_COMBO_MAX;
+    ctx.fillStyle = maxC ? 'rgba(55,34,4,0.72)' : 'rgba(0,0,0,0.52)';
+    rr(bx, by, bw, bh, 5 * s); ctx.fill();
+    ctx.strokeStyle = maxC ? '#ffe97d' : 'rgba(255,227,106,0.82)';
+    ctx.lineWidth = (maxC ? 1.8 : 1.3) * s;
+    rr(bx, by, bw, bh, 5 * s); ctx.stroke();
+    text('Skoky ×' + jumpCombo, bx + bw / 2, by + bh * 0.40, 15.5 * s, maxC ? '#fff4a3' : '#ffe36a');
+    // thin countdown bar along the bottom of the badge
+    const px = bx + 5 * s, py = by + bh - 6 * s, pw = bw - 10 * s, ph = 3.2 * s;
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; rr(px, py, pw, ph, ph / 2); ctx.fill();
+    ctx.fillStyle = maxC ? '#ffae24' : '#ffe36a';
+    rr(px, py, Math.max(2, pw * (jumpComboT / JUMP_COMBO_T)), ph, ph / 2); ctx.fill();
+  }
 
   // buff/debuff bars: positioned halfway between top HUD and the old 1/3-height spot so 2-3 bars stay clear of the road
   if (state === STATE.PLAY) {
