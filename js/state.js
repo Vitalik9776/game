@@ -8,14 +8,24 @@ try { best = parseInt(localStorage.getItem('scootergame_best') || '0', 10) || 0;
 
 // ---------- Persistent progress (wallet, upgrades, missions, settings) ----------
 const STAT_KEYS = ['runs', 'totalDist', 'bestDist', 'totalLikes', 'drunksJumped', 'bananasHit', 'oilsHit', 'broccoliEaten', 'alcoholHit', 'batteries', 'helmets', 'helmetSaves', 'revives'];
-const save = { likes: 0, batt: 0, charge: 0, shields: 0, m: [{ l: 0, p: 0 }, { l: 0, p: 0 }, { l: 0, p: 0 }], sound: true, vib: true, music: true, stats: Object.fromEntries(STAT_KEYS.map(k => [k, 0])) };
+const PERM_KEYS = ['batt', 'charge', 'viral', 'cool', 'jump', 'grip', 'sober'];
+const CONS_KEYS = ['shields', 'coolants', 'startViral', 'turbo'];
+const save = {
+  likes: 0,
+  batt: 0, charge: 0, viral: 0, cool: 0, jump: 0, grip: 0, sober: 0,
+  shields: 0, coolants: 0, startViral: 0, turbo: 0,
+  m: [{ l: 0, p: 0 }, { l: 0, p: 0 }, { l: 0, p: 0 }],
+  sound: true, vib: true, music: true,
+  stats: Object.fromEntries(STAT_KEYS.map(k => [k, 0]))
+};
 try {
   const raw = JSON.parse(localStorage.getItem('scootergame_save') || '{}');
-  for (const k of ['likes', 'batt', 'charge', 'shields']) if (Number.isFinite(raw[k]) && raw[k] >= 0) save[k] = Math.floor(raw[k]);
+  for (const k of ['likes', ...PERM_KEYS, ...CONS_KEYS]) if (Number.isFinite(raw[k]) && raw[k] >= 0) save[k] = Math.floor(raw[k]);
   for (const k of ['sound', 'vib', 'music']) if (typeof raw[k] === 'boolean') save[k] = raw[k];
   if (Array.isArray(raw.m)) raw.m.slice(0, 3).forEach((q, i) => { if (q && Number.isFinite(q.l) && Number.isFinite(q.p)) save.m[i] = { l: q.l, p: q.p }; });
   if (raw.stats && typeof raw.stats === 'object') for (const k of STAT_KEYS) if (Number.isFinite(raw.stats[k]) && raw.stats[k] >= 0) save.stats[k] = Math.floor(raw.stats[k]);
-  save.batt = Math.min(5, save.batt); save.charge = Math.min(5, save.charge); save.shields = Math.min(3, save.shields);
+  for (const k of PERM_KEYS) save[k] = Math.min(5, save[k]);
+  for (const k of CONS_KEYS) save[k] = Math.min(3, save[k]);
 } catch (e) {}
 // ---------- Difficulty ----------
 // One row per level, shown in the menu in this order. Game code never tests the id, only the flags of the current level (diff()),

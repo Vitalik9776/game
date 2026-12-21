@@ -26,8 +26,9 @@ function drawBatteryBar(s) {
   const bw = Math.max(80, (W - 50) - 10 - nubW - 1 - bx);
   const pad = Math.max(2.5, 2.5 * s);
   const ix = bx + pad, iy = by + pad, iw = bw - 2 * pad, ih = bh - 2 * pad;
-  const z1 = iw * (BATT_OVERCHARGE / BATT_MAX); // 100 % tick
-  const z2 = iw * (BATT_CRIT / BATT_MAX);       // 120 % tick
+  const bMax = battMax();
+  const z1 = iw * (BATT_OVERCHARGE / bMax);     // 100 % tick
+  const z2 = iw * (BATT_CRIT / bMax);           // 120 % tick
   const low = battery < 20, over = battery > BATT_OVERCHARGE, crit = battery > BATT_CRIT;
   const blinkOn = !low || Math.floor(time * 4) % 2 === 0;
   const pct = Math.ceil(battery);
@@ -66,7 +67,7 @@ function drawBatteryBar(s) {
       ctx.fillRect(ix + z1, iy, f2, ih * 0.35);
     }
     if (crit) {
-      const f3 = Math.min(1, (battery - BATT_CRIT) / (BATT_MAX - BATT_CRIT)) * (iw - z2);
+      const f3 = Math.min(1, (battery - BATT_CRIT) / (bMax - BATT_CRIT)) * (iw - z2);
       ctx.fillStyle = '#ff4b2b';
       ctx.fillRect(ix + z2, iy, f3, ih);
     }
@@ -102,7 +103,10 @@ function drawHUDInner() {
   heartPath(lx + hr, ly, hr * 0.55); ctx.fillStyle = '#fff'; ctx.fill();
   ctx.restore();
   text('Lajky: ' + likeCount, lx + hr * 2 + 7 * s, ly, 22 * s, '#ffb3d9', 'left');
-  if (save.shields > 0) text('Helma ×' + save.shields, lx, row2Y + 56 * s, 19 * s, '#9fe8ff', 'left');
+  const items = [];
+  if (save.shields > 0) items.push('Helma ×' + save.shields);
+  if (save.coolants > 0) items.push('Patrona ×' + save.coolants);
+  if (items.length) text(items.join(' · '), lx, row2Y + 56 * s, 19 * s, '#9fe8ff', 'left');
 
   // right column below #btnPause: mechanical odometer (odometer.js) + optional jump combo badge directly underneath
   drawOdometer();
@@ -121,26 +125,28 @@ function drawHUDInner() {
     const px = bx + 5 * s, py = by + bh - 6 * s, pw = bw - 10 * s, ph = 3.2 * s;
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; rr(px, py, pw, ph, ph / 2); ctx.fill();
     ctx.fillStyle = maxC ? '#ffae24' : '#ffe36a';
-    rr(px, py, Math.max(2, pw * (jumpComboT / JUMP_COMBO_T)), ph, ph / 2); ctx.fill();
+    rr(px, py, Math.max(2, pw * Math.min(1, jumpComboT / jumpComboDur())), ph, ph / 2); ctx.fill();
   }
 
   // buff/debuff bars: positioned halfway between top HUD and the old 1/3-height spot so 2-3 bars stay clear of the road
   if (state === STATE.PLAY) {
     let row = 0;
-    if (viralT > 0) debuffBar('VIRÁL', '#ff9ae0', '#d91b7a', '#ff5eb8', viralT, VIRAL_T, row++, 'magnet');
-    if (drunkT > 0) debuffBar('Opilost', '#e0b3ff', '#8e44d6', '#f0a23a', drunkT, DEBUFF_T, row++);
+    if (turboDist > 0) debuffBar('TURBO START', '#80f4ff', '#0099cc', '#38f6ff', turboDist, TURBO_DIST, row++, null, ' m');
+    if (viralT > 0) debuffBar('VIRÁL', '#ff9ae0', '#d91b7a', '#ff5eb8', viralT, viralDur(), row++, 'magnet');
+    if (drunkT > 0) debuffBar('Opilost', '#e0b3ff', '#8e44d6', '#f0a23a', drunkT, drunkDur(), row++);
     if (brocT > 0) debuffBar('Brokolice', '#b6f29a', '#2f7f2a', '#9be15d', brocT, BROC_T, row++);
     if (slipT > 0) {
-      if (slipBanana) debuffBar('Banánová slupka klouže!', '#ffe36a', '#5c4b14', '#f2c94c', slipT, OIL_T, row++);
-      else debuffBar('Olej – klouže to', '#9fd3ff', '#1f3b5c', '#6fc3ff', slipT, OIL_T, row++);
+      if (slipBanana) debuffBar('Banánová slupka klouže!', '#ffe36a', '#5c4b14', '#f2c94c', slipT, oilDur(), row++);
+      else debuffBar('Olej – klouže to', '#9fd3ff', '#1f3b5c', '#6fc3ff', slipT, oilDur(), row++);
     }
   }
 }
-function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row, icon) {
+function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row, icon, unit) {
   const s = ui(), dw = W * 0.8, dh = Math.max(24, Math.min(40, dw * 0.045));
   const bh = Math.max(24, Math.round(24 * s)), by = Math.max(10, 26 - bh / 2);
   const row2Y = Math.max(60, by + bh + 22 * s);
-  const hudBottom = row2Y + (save.shields > 0 ? 66 : 42) * s; // clears Lajky / Helma on the left and odometer on the right
+  const hasItems = save.shields > 0 || save.coolants > 0;
+  const hudBottom = row2Y + (hasItems ? 66 : 42) * s; // clears Lajky / Helma / Patrona on the left and odometer on the right
   const refTop = 121.1 * s; // approved mobile reference height
   const oldDy = H / 3 - 2 * dh - safeTop;
   const baseDy = Math.max(hudBottom + dh * 1.15, (refTop + oldDy) / 2);
@@ -160,8 +166,9 @@ function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row, icon) {
   const g = ctx.createLinearGradient(dx, 0, dx + dw, 0);
   g.addColorStop(0, c0); g.addColorStop(1, c1);
   ctx.fillStyle = g;
-  rr(dx + 2 * dk, dy + 2 * dk, Math.max(2, (dw - 4 * dk) * tLeft / tFull), dh - 4 * dk, 2 * dk); ctx.fill();
-  text(tLeft.toFixed(1).replace('.', ',') + ' s', W / 2, dy + dh / 2 + 0.5, dh * 0.58, '#fff');
+  rr(dx + 2 * dk, dy + 2 * dk, Math.max(2, (dw - 4 * dk) * Math.min(1, tLeft / tFull)), dh - 4 * dk, 2 * dk); ctx.fill();
+  const valTxt = unit === ' m' ? (Math.ceil(tLeft) + ' m') : (tLeft.toFixed(1).replace('.', ',') + ' s');
+  text(valTxt, W / 2, dy + dh / 2 + 0.5, dh * 0.58, '#fff');
 }
 
 // Overcharge radial speed lines: precomputed ray table (zero per-frame allocations, 2 batched strokes, center stays clear)

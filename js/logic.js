@@ -186,14 +186,19 @@ function update(dt) {
   }
   speed *= 1 - (1 - DEBUFF_SLOW) * drunkK;
   if (battery > BATT_OVERCHARGE) speed *= OVERCHARGE_SPEED;        // Overcharge (>100 %): +15 % speed (still respects drunk slowdown)
+  if (turboDist > 0) speed = Math.max(speed, 22 * (1 - (1 - DEBUFF_SLOW) * drunkK));
   if (brocT > 0) brocT = Math.max(0, brocT - dt);                 // broccoli: head grows in / shrinks back in 0.4 s
   brocK = brocT > 0 ? Math.min(1, brocK + dt / 0.4) : Math.max(0, brocK - dt / 0.4);
   if (viralT > 0) viralT = Math.max(0, viralT - dt);               // Virál magnet aura eases in/out in 0.35 s
   viralK = viralT > 0 ? Math.min(1, viralK + dt / 0.35) : Math.max(0, viralK - dt / 0.35);
   overK = battery > BATT_OVERCHARGE ? Math.min(1, overK + dt / 0.3) : Math.max(0, overK - dt / 0.3);
   const dz = speed * dt;
+  if (turboDist > 0) {
+    turboDist = Math.max(0, turboDist - dz);
+    if (turboDist === 0) invulnT = Math.max(invulnT, 1.0);
+  }
   const drain = battery > BATT_CRIT
-    ? BATT_DRAIN * 1.4                                             // critical (>120 %): 6.02 %/s regardless of save.batt
+    ? BATT_DRAIN * critDrainMult()                                 // critical (>120 %): 1.4x..1.15x via save.cool, regardless of save.batt
     : BATT_DRAIN * (1 - 0.05 * save.batt);                         // normal & Overcharge (<=120 %): 1x drain
   if (jumpComboT > 0) {
     jumpComboT = Math.max(0, jumpComboT - dt);
@@ -236,7 +241,7 @@ function update(dt) {
   if (slipT > 0) slipT = Math.max(0, slipT - dt);
   // lane movement (smooth)
   if (player.moveT < 1) {
-    player.moveT = Math.min(1, player.moveT + dt / (slipT > 0 ? SLIP_LANE_T : LANE_CHANGE_T));
+    player.moveT = Math.min(1, player.moveT + dt / (slipT > 0 ? slipLaneT() : LANE_CHANGE_T));
     const t = player.moveT, e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
     player.x = player.fromX + (player.targetX - player.fromX) * e;
     if (player.moveT >= 1) player.lean = 0;
@@ -317,6 +322,17 @@ function update(dt) {
     if (o.z - t.d / 2 > 0.3 || o.z + t.d / 2 < -0.3) continue;
     const dx = Math.abs(o.x - player.x);
     if (dx > (t.w / 2 + 0.18)) continue;
+    if (turboDist > 0) {
+      if (!o.got && !o.used) {
+        o.got = true; o.used = true;
+        for (let i = 0; i < 10; i++) particles.push({
+          x: o.x, y: 0.7, z: o.z,
+          vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: 1 + Math.random() * 3,
+          life: 0.45, col: i % 2 ? '#38f6ff' : '#ffffff', sparkle: true
+        });
+      }
+      continue;
+    }
     if (o.type === 'bottle') {
       // debuff pickup: collected whenever the player is in the lane, regardless of jump
       if (o.got) continue;
@@ -329,7 +345,7 @@ function update(dt) {
         continue;
       }
       save.stats.alcoholHit++;
-      drunkT = DEBUFF_T; // picking another bottle resets the timer
+      drunkT = drunkDur(); // picking another bottle resets the timer
       sfx.drunk(); buzz(40);
       floats.push({ x: o.x, y: 1.6, z: 0, life: 0.9, text: 'Opilost!', col: '#d9a3ff' });
       for (let i = 0; i < 10; i++) particles.push({ x: o.x, y: 0.6, z: o.z, vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 3, vz: 0, life: 0.5, col: i % 2 ? '#b46bff' : '#ffb347' });
@@ -340,8 +356,8 @@ function update(dt) {
         o.jumped = true;
         if (o.type === 'drunk') save.stats.drunksJumped++;
         jumpCombo = Math.min(JUMP_COMBO_MAX, jumpCombo + 1);
-        jumpComboT = JUMP_COMBO_T;
-        const pts = JUMP_BASE_PTS * jumpCombo;
+        jumpComboT = jumpComboDur();
+        const pts = jumpBasePts() * jumpCombo;
         bonusScore += pts;
         score = Math.floor(distance) + likeCount * 100 + bonusScore;
         floats.push({ x: o.x, y: 1.5, z: 0, life: 0.9, text: jumpCombo > 1 ? '+' + pts + ' (×' + jumpCombo + ')' : '+' + pts, col: '#ffe36a' });
@@ -354,7 +370,7 @@ function update(dt) {
       o.used = true;
       if (slipT <= 0) { floats.push({ x: player.x, y: 1.6, z: 0, life: 1.0, text: o.banana ? 'Banánová slupka klouže!' : 'Olej! Klouže to!', col: o.banana ? '#ffe36a' : '#9fd3ff' }); if (o.banana) sfx.peel(); else sfx.slip(); buzz(30); }
       if (o.banana) save.stats.bananasHit++; else save.stats.oilsHit++;
-      slipT = OIL_T; slipBanana = !!o.banana;
+      slipT = oilDur(); slipBanana = !!o.banana;
       continue;
     }
     const girl = o.type === 'woman' || o.type === 'womanDog'; // the helmet (and its grace period) never protects against a girl
@@ -399,7 +415,7 @@ function update(dt) {
     if (Math.abs(e.z) < 0.9 && Math.abs(e.x - player.x) < 0.6 && player.jumpY < 1.6) {
       e.got = true;
       if (e.viral) {
-        viralT = VIRAL_T;
+        viralT = viralDur();
         sfx.viral(); buzz(35);
         floats.push({ x: e.x, y: 1.6, z: 0, life: 1.0, text: 'VIRÁL!', col: '#ff70c8' });
         for (let i = 0; i < 14; i++) particles.push({
@@ -428,8 +444,20 @@ function update(dt) {
           newBattery = battery + overAdd;
         }
         save.m[2].p++; save.stats.batteries++;
-        if (newBattery > BATT_MAX) {
-          battery = BATT_MAX;
+        if (newBattery > battMax()) {
+          if (save.coolants > 0) {
+            save.coolants--; persist();
+            battery = 90; overK = 0;
+            sfx.shield(); buzz(60);
+            floats.push({ x: player.x, y: 1.6, z: 0, life: 1.15, text: 'Patrona schladila baterii!', col: '#80ecff' });
+            for (let i = 0; i < 16; i++) particles.push({
+              x: player.x + (Math.random() - 0.5) * 0.4, y: 0.45 + Math.random() * 0.55, z: 0,
+              vx: (Math.random() - 0.5) * 6.5, vy: 2.0 + Math.random() * 3.5, vz: (Math.random() - 0.5) * 2.5,
+              life: 0.55 + Math.random() * 0.25, col: i % 2 ? '#80ecff' : '#ffffff', sparkle: true
+            });
+            continue;
+          }
+          battery = battMax();
           sfx.overheat(); buzz([80, 40, 140]);
           for (let i = 0; i < 24; i++) {
             const smk = i % 3 === 0;

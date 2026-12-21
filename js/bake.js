@@ -29,7 +29,7 @@ function bakeWarmList() {
     const m = ctx; ctx = cv.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     try { for (const g of list) text(g[0], 2, 2, g[1], '#fff'); } finally { ctx = m; }
   };
-  J.push(glyphs([['!', 40 * ui()], ['Opilost! Olej! Klouže to! Helma tě zachránila! Brokolice! Banánová slupka klouže! VIRÁL! OVERCHARGE! PŘEBITÍ! Baterie vzplanula! Skoky ×() +0123456789 %', 26 * ui()]]));
+  J.push(glyphs([['!', 40 * ui()], ['Opilost! Olej! Klouže to! Helma tě zachránila! Patrona schladila baterii! Startovní VIRÁL! TURBO START! Brokolice! Banánová slupka klouže! VIRÁL! OVERCHARGE! PŘEBITÍ! Baterie vzplanula! Skoky ×() · Helma Patrona +0123456789 % m', 26 * ui()]]));
   for (let s = 9; s <= 40; s += 4) J.push(glyphs([s, s + 1, s + 2, s + 3].map(z => ['Haf!', z])));   // the dog's bark, whole px sizes
   for (const B of DRUNK_B) for (const flip of [false, true]) for (const parts of [1, 2])
     for (let k = 0; k < DRUNK_FRAMES[parts]; k++) J.push(() => drunkBake(parts, flip, B, k));

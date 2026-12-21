@@ -26,24 +26,39 @@ function showOver() {
   $('btnAgain').focus({ preventScroll: true });
 }
 
-const SHOP_COST = [50, 120, 250, 450, 800];
+const SHOP_COST = [100, 250, 600, 1500, 3500];
 const SHOP = [
-  { k: 'batt', name: 'Výdrž baterie', desc: 'Baterie se vybíjí o 5 % pomaleji za každou úroveň', max: 5, cost: l => SHOP_COST[l] },
-  { k: 'charge', name: 'Silnější powerbanka', desc: 'Každá powerbanka dobije o 4 % víc za každou úroveň', max: 5, cost: l => SHOP_COST[l] },
-  { k: 'shields', name: 'Helma', desc: 'Zachrání tě při jednom nárazu. Na jedno použití, max. 3 v zásobě', max: 3, cost: () => 80 }
+  { cat: 'perm', k: 'batt', name: 'Výdrž baterie', desc: 'Baterie se vybíjí o 5 % pomaleji za každou úroveň (až −25 %)', max: 5, cost: l => SHOP_COST[l] },
+  { cat: 'perm', k: 'charge', name: 'Silnější powerbanka', desc: 'Každá powerbanka dobije o +4 % víc za úroveň (až 45 %)', max: 5, cost: l => SHOP_COST[l] },
+  { cat: 'perm', k: 'viral', name: 'Delší Virál', desc: 'Magnet na lajky trvá o +1,5 s déle za úroveň (až 15 s)', max: 5, cost: l => SHOP_COST[l] },
+  { cat: 'perm', k: 'cool', name: 'Chlazení baterie', desc: 'Posouvá limit vzplanutí o +3 % (až 145 %) a zmírňuje přehřívání', max: 5, cost: l => SHOP_COST[l] },
+  { cat: 'perm', k: 'jump', name: 'Řetězení skoků', desc: 'Delší kombo (+0,8 s / lvl) a vyšší základ za skok (+10 b / lvl)', max: 5, cost: l => SHOP_COST[l] },
+  { cat: 'perm', k: 'grip', name: 'Přilnavost kol', desc: 'Zkracuje klouzání na oleji a banánu o 12 % a zrychluje změnu pruhu', max: 5, cost: l => SHOP_COST[l] },
+  { cat: 'perm', k: 'sober', name: 'Střízlivá hlava', desc: 'Zkracuje dobu opilosti po lahvi o 1,2 s za úroveň (až na 4 s)', max: 5, cost: l => SHOP_COST[l] },
+  { cat: 'cons', k: 'shields', name: 'Helma', desc: 'Zachrání tě při jednom nárazu. Na jedno použití, max. 3 v zásobě', max: 3, cost: () => 150 },
+  { cat: 'cons', k: 'coolants', name: 'Chladicí patrona', desc: 'Při přebití místo vzplanutí schladí baterii zpět na 90 %. Max. 3', max: 3, cost: () => 150 },
+  { cat: 'cons', k: 'startViral', name: 'Startovní Virál', desc: 'Spustí magnet na lajky hned od prvního metru další jízdy. Max. 3', max: 3, cost: () => 120 },
+  { cat: 'cons', k: 'turbo', name: 'Turbo start', desc: 'Prvních 150 m letíš nezranitelný v Overcharge přes rozjezd. Max. 3', max: 3, cost: () => 200 }
 ];
+function renderShopSection(cat) {
+  let out = '';
+  SHOP.forEach(function (it, i) {
+    if (it.cat !== cat) return;
+    const lvl = save[it.k], full = lvl >= it.max, cost = full ? 0 : it.cost(lvl);
+    out += '<div class="it"><div class="tx"><b>' + it.name + ' <span style="opacity:.6">' + lvl + '/' + it.max + '</span></b><small>' + it.desc + '</small>' +
+      '<div class="bar"><i style="width:' + (100 * lvl / it.max) + '%"></i></div></div>' +
+      (full ? '<button class="btn sm off" disabled>Max</button>'
+            : '<button class="btn sm" data-buy="' + i + '"' + (save.likes < cost ? ' disabled' : '') + '>' + HEART + ' ' + cost + '</button>') + '</div>';
+  });
+  return out;
+}
 function renderSheet() {
   let title = '', html = '';
   if (sheetKind === 'shop') {
     title = 'Obchod';
-    html = '<div class="it"><div class="tx"><small>Lajky z jízd tu utratíš za vylepšení.</small></div><div class="chip likes">' + HEART + save.likes + '</div></div>';
-    SHOP.forEach(function (it, i) {
-      const lvl = save[it.k], full = lvl >= it.max, cost = full ? 0 : it.cost(lvl);
-      html += '<div class="it"><div class="tx"><b>' + it.name + ' <span style="opacity:.6">' + lvl + '/' + it.max + '</span></b><small>' + it.desc + '</small>' +
-        '<div class="bar"><i style="width:' + (100 * lvl / it.max) + '%"></i></div></div>' +
-        (full ? '<button class="btn sm off" disabled>Max</button>'
-              : '<button class="btn sm" data-buy="' + i + '"' + (save.likes < cost ? ' disabled' : '') + '>' + HEART + ' ' + cost + '</button>') + '</div>';
-    });
+    html = '<div class="it"><div class="tx"><small>Lajky z jízd tu utratíš za trvalá vylepšení i zásoby na jízdu.</small></div><div class="chip likes">' + HEART + save.likes + '</div></div>' +
+      '<h3>Trvalá vylepšení</h3>' + renderShopSection('perm') +
+      '<h3>Zásoby na jízdu</h3>' + renderShopSection('cons');
   } else if (sheetKind === 'missions') {
     title = 'Mise';
     MISSIONS.forEach(function (m, i) {
@@ -64,9 +79,9 @@ function renderSheet() {
       '<h3>Na klávesnici</h3><ul class="keys">' +
       '<li><em>← → / A D</em> – změna pruhu</li><li><em>↑ / W / mezerník</em> – skok, <em>↓ / S</em> – rychlý dopad</li><li><em>Esc / P</em> – pauza</li></ul>' +
       '<h3>Pravidla</h3><ul class="keys">' +
-      '<li>Sbírej <em>lajky</em> (+100 bodů) – utratíš je v obchodě.</li>' +
+      '<li>Sbírej <em>lajky</em> (+100 bodů) – v obchodě za ně koupíš trvalá vylepšení i zásoby na další jízdu.</li>' +
       '<li>Baterie se vybíjí, dobíjej ji <em>powerbankami</em>.</li>' +
-      '<li><em>Overcharge (100–120 %)</em>: rychlejší jízda a 2× body za lajky; nad <em>130 %</em> baterie vzplane!</li>' +
+      '<li><em>Overcharge (100–120 %)</em>: rychlejší jízda a 2× body za lajky; nad <em>130 %</em> baterie vzplane (s chlazením až 145 %)!</li>' +
       '<li><em>Přeskočení překážky</em> (opilec, díra, skvrna): +50 bodů, řetězením skoků až <em>×5</em> (+250 bodů)!</li>' +
       '<li>Vyhýbej se lidem, popelnicím a autům v protisměru. <em>Lahve</em> tě opijí: zpomalí tě a prohodí ovládání.</li>' +
       '<li>Na <em>olejové skvrně</em> ti chvíli kloužou kola – pruh měníš pomalu.</li>' +
