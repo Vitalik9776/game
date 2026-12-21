@@ -61,25 +61,44 @@ function blobPts(o, rx, rz, y, irr) {
 function fillWorld(pts, fill) { ctx.beginPath(); if (pathWorld(ctx, pts)) { ctx.fillStyle = fill; ctx.fill(); return true; } return false; }
 function drawPothole(o) {
   if (o.z - 0.5 + K_CAM < NEAR) return;
-  fillWorld(blobPts(o, 0.5, 0.42, 0.004, 0.12), '#6d6c69');                  // broken, lighter rim
-  fillWorld(blobPts(o, 0.42, 0.34, 0.005, 0.14), '#1d1c1b');                 // the hole
-  // inner shadow: the far wall is lit, the near one is dark
-  ctx.save(); ctx.beginPath();
-  if (pathWorld(ctx, blobPts(o, 0.42, 0.34, 0.005, 0.14))) {
-    ctx.clip();
-    const yA = projY(o.z + 0.34, 0), yB = projY(o.z - 0.34, 0);
-    const g = ctx.createLinearGradient(0, yA, 0, yB);
-    g.addColorStop(0, 'rgba(120,116,108,0.9)'); g.addColorStop(0.35, 'rgba(40,38,36,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(sx(o.x - 0.6, o.z), yA - 2, sx(o.x + 0.6, o.z) - sx(o.x - 0.6, o.z), yB - yA + 4);
-    fillWorld(blobPts({ x: o.x + 0.05, z: o.z - 0.06, seed: o.seed + 2 }, 0.18, 0.1, 0.006, 0.2), 'rgba(70,80,90,0.55)'); // puddle at the bottom
-  }
-  ctx.restore();
-  // cracks running out of the hole
-  ctx.strokeStyle = 'rgba(20,20,22,0.55)'; ctx.lineWidth = Math.max(1, 0.015 * scaleX * persp(o.z));
-  for (let k = 0; k < 4; k++) {
-    const a = (o.seed || 0) + k * 1.7, x1 = o.x + Math.cos(a) * 0.45, z1 = o.z + Math.sin(a) * 0.36, x2 = o.x + Math.cos(a + 0.2) * 0.75, z2 = o.z + Math.sin(a + 0.2) * 0.55;
+  const sd = o.seed || 0;
+  // 1. Bright crumbled asphalt lip (high contrast against dark road even at 25-35 m)
+  fillWorld(blobPts(o, 0.54, 0.45, 0.004, 0.13), '#d4ccbc');
+  // 2. Stepped broken concrete/asphalt inner rim
+  fillWorld(blobPts(o, 0.47, 0.39, 0.005, 0.14), '#8a7f70');
+  // 3. Deep shadowed cut wall (vertical drop into the hole)
+  fillWorld(blobPts(o, 0.42, 0.34, 0.006, 0.14), '#2b221a');
+  // 4. Warm ochre-terracotta exposed roadbed / gravel bottom (shifted slightly back so the near lip casts a deep 3D shadow)
+  fillWorld(blobPts({ x: o.x, z: o.z + 0.045, seed: sd + 1.3 }, 0.35, 0.25, 0.007, 0.15), '#b8763c');
+  fillWorld(blobPts({ x: o.x + 0.02, z: o.z + 0.075, seed: sd + 2.7 }, 0.25, 0.16, 0.008, 0.18), '#dca362');
+  // 5. Cracks radiating out of the broken rim + scattered light asphalt/gravel chunks
+  const lw = Math.max(1, 0.018 * scaleX * persp(o.z));
+  ctx.strokeStyle = 'rgba(25,22,20,0.72)'; ctx.lineWidth = lw;
+  ctx.beginPath();
+  for (let k = 0; k < 5; k++) {
+    const ang = sd + k * 1.26;
+    const x1 = o.x + Math.cos(ang) * 0.48, z1 = o.z + Math.sin(ang) * 0.39;
+    const x2 = o.x + Math.cos(ang + 0.18) * 0.74, z2 = o.z + Math.sin(ang + 0.18) * 0.56;
     if (Math.min(z1, z2) + K_CAM < NEAR) continue;
-    ctx.beginPath(); ctx.moveTo(sx(x1, z1), projY(z1, 0.004)); ctx.lineTo(sx(x2, z2), projY(z2, 0.004)); ctx.stroke();
+    ctx.moveTo(sx(x1, z1), projY(z1, 0.005));
+    ctx.lineTo(sx(x2, z2), projY(z2, 0.005));
+  }
+  ctx.stroke();
+  // small pebbles inside the pit and light broken chips around the edge
+  const ps = Math.max(1.5, 0.042 * scaleX * persp(o.z));
+  ctx.fillStyle = '#ebe4d4';
+  for (let k = 0; k < 5; k++) {
+    const ang = sd * 1.3 + k * 1.28 + 0.4;
+    const px = o.x + Math.cos(ang) * 0.58, pz = o.z + Math.sin(ang) * 0.48;
+    if (pz + K_CAM < NEAR) continue;
+    ctx.fillRect(sx(px, pz) - ps * 0.6, projY(pz, 0.006) - ps * 0.4, ps * 1.2, ps * 0.8);
+  }
+  ctx.fillStyle = '#6b4222';
+  for (let k = 0; k < 4; k++) {
+    const ang = sd + k * 1.55 + 0.2;
+    const px = o.x + Math.cos(ang) * 0.18, pz = o.z + 0.05 + Math.sin(ang) * 0.11;
+    if (pz + K_CAM < NEAR) continue;
+    ctx.fillRect(sx(px, pz) - ps * 0.5, projY(pz, 0.008) - ps * 0.35, ps, ps * 0.7);
   }
 }
 function drawOil(o) {

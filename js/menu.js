@@ -67,6 +67,7 @@ function renderSheet() {
       '<li>Sbírej <em>lajky</em> (+100 bodů) – utratíš je v obchodě.</li>' +
       '<li>Baterie se vybíjí, dobíjej ji <em>powerbankami</em>.</li>' +
       '<li><em>Overcharge (100–120 %)</em>: rychlejší jízda a 2× body za lajky; nad <em>130 %</em> baterie vzplane!</li>' +
+      '<li><em>Přeskočení překážky</em> (opilec, díra, skvrna): +50 bodů, řetězením skoků až <em>×5</em> (+250 bodů)!</li>' +
       '<li>Vyhýbej se lidem, popelnicím a autům v protisměru. <em>Lahve</em> tě opijí: zpomalí tě a prohodí ovládání.</li>' +
       '<li>Na <em>olejové skvrně</em> ti chvíli kloužou kola – pruh měníš pomalu.</li>' +
       '<li>Na <em>chodník</em> se dá vjet, ale stojí tam lampy a stromy.</li>' +

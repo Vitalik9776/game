@@ -35,13 +35,16 @@ let menuK = 1;                // 1 = menu camera (world lifted above the buttons
 
 // ---------- Battery tuning ----------
 const BATT_DRAIN = 4.3;        // % per second, constant regardless of speed -> ~23 s for a full battery
-const ENERGY_CHARGE = 30;      // % restored by one energy pickup
-const ENERGY_EVERY = 3;        // an energy pickup after every 3rd obstacle row
+const ENERGY_CHARGE = 25;      // % restored by one energy pickup
+const ENERGY_EVERY = 2;        // an energy pickup after every 2nd obstacle row
 const BATT_OVERCHARGE = 100;   // % above which Overcharge activates (+15 % speed, 2x like points)
 const BATT_CRIT = 120;         // % above which critical overheat zone starts (2x drain)
 const BATT_MAX = 130;          // % above which the battery catches fire
 const OVERCHARGE_SPEED = 1.15; // +15 % speed while battery > 100 %
 let overK = 0, overSparkT = 0; // eased Overcharge aura intensity + spark/smoke emit timer
+// Jump-over combo: jumping over low obstacles awards 50 * combo pts (up to x5 within 6 s)
+const JUMP_BASE_PTS = 50, JUMP_COMBO_MAX = 5, JUMP_COMBO_T = 6.0;
+let jumpCombo = 0, jumpComboT = 0;
 
 const DRAW_DIST = 70;
 const GRAV = 30, JUMP_V = 8.5; // air time ~0.57 s, peak ~1.2 – clears low barriers (h 0.55)
@@ -51,7 +54,7 @@ function reset() {
   player.jumpY = 0; player.vy = 0; player.onGround = true; player.lean = 0;
   obstacles = []; likes = []; particles = []; energies = []; floats = [];
   trafficReset(); xsAmbReset();
-  distance = 0; likeCount = 0; score = 0; bonusScore = 0; overK = 0; overSparkT = 0;
+  distance = 0; likeCount = 0; score = 0; bonusScore = 0; overK = 0; overSparkT = 0; jumpCombo = 0; jumpComboT = 0;
   speed = baseSpeed; spawnTimer = 0.8; rowCount = 0;
   overTimer = 0; shake = 0;
   battery = 100; overReason = '';
@@ -85,12 +88,14 @@ function reviveGame() {
   shake = 0; overTimer = 0; overReason = ''; overShown = false; newBest = false; touch = null;
   save.stats.revives++; persist();
   viralT = 0; viralK = 0; for (const c of likes) { c.fly = false; c.trN = 0; }
+  jumpCombo = 0; jumpComboT = 0;
   invulnT = 1.5;                                                     // same as after a helmet save (logic.js)
   state = STATE.PLAY; countdown = 1.5;                               // same as resumeGame()
   syncUI();
 }
 function gameOver(reason) {
   state = STATE.OVER; overTimer = 0; overReason = reason || 'Náraz!';
+  jumpCombo = 0; jumpComboT = 0;
   shake = overReason === 'Došla baterie!' ? 0 : 0.5;
   newBest = score > best && score > 0; overShown = false; touch = null;
   save.likes += likeCount - likesBanked; likesBanked = likeCount;
