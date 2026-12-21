@@ -1,0 +1,47 @@
+; Engine configuration file.
+; Scootergame — Godot 4.8 port of the HTML5 canvas game (../index.html).
+
+config_version=5
+
+[application]
+
+config/name="Scootergame"
+config/description="Nekonečný runner na elektrokoloběžce."
+config/version="1.0"
+run/main_scene="res://scenes/main.tscn"
+config/quit_on_go_back=false
+config/features=PackedStringArray("4.8", "GL Compatibility")
+boot_splash/bg_color=Color(0.105882, 0.0705882, 0.2, 1)
+boot_splash/show_image=false
+config/icon="res://icon.svg"
+
+[audio]
+
+driver/enable_input=false
+
+[display]
+
+window/size/viewport_width=390
+window/size/viewport_height=844
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+window/energy_saving/keep_screen_on=true
+
+[importer_defaults]
+
+texture={
+"mipmaps/generate": true
+}
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=3
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.0627451, 0.0745098, 0.101961, 1)
