@@ -17,45 +17,50 @@ function ui() {
 }
 
 function drawHUD() { ctx.save(); ctx.translate(0, safeTop); drawHUDInner(); ctx.restore(); }
-function drawHUDInner() {
-  const s = ui();
-  text('Skóre: ' + score, 18 * s, 34 * s, 28 * s, '#fff', 'left');
-  // likes with small heart icon
-  const hr = 11 * s;
-  ctx.save();
-  rr(18 * s, 70 * s - hr, hr * 2, hr * 2, hr * 0.55); ctx.fillStyle = igGradient(18 * s, 70 * s + hr, 18 * s + hr * 2, 70 * s - hr); ctx.fill();
-  heartPath(18 * s + hr, 70 * s, hr * 0.55); ctx.fillStyle = '#fff'; ctx.fill();
-  ctx.restore();
-  text('Lajky: ' + likeCount, 18 * s + hr * 2 + 8 * s, 70 * s, 24 * s, '#ffb3d9', 'left');
-  drawOdometer();   // mechanical odometer of the driven metres under the likes (odometer.js)
-  if (save.shields > 0) text('Helma ×' + save.shields, 18 * s, 142 * s, 20 * s, '#9fe8ff', 'left');
-
-  // battery bar: same vertical centre as the "Skóre" line, right side, left of the pause button
-  // (pause button: 40 px wide, 10 px from the right edge, see #btnPause in style.css)
-  const bk = 1.5, bkw = 1.45;
-  const bw = 132 * s * bkw, bh = 16 * s * bk;
-  const bx = W - 50 - 10 * s - 4 * bk * s - bw, by = 34 * s - bh / 2; // bar + its end nub stay clear of the button
-  const bs = s * bk;
+function drawBatteryBar(s) {
+  // full-width bar along the top edge, vertically centred with #btnPause (top 6..46, right 10, width 40 -> x = W - 50 .. W - 10)
+  const bx = Math.max(12, Math.round(14 * s));
+  const bh = Math.max(24, Math.round(24 * s));
+  const by = Math.max(10, 26 - bh / 2);
+  const nubW = Math.max(4, Math.round(4 * s));
+  const bw = Math.max(80, (W - 50) - 10 - nubW - 1 - bx);
+  const pad = Math.max(2.5, 2.5 * s);
   const low = battery < 20;
   const blinkOn = !low || Math.floor(time * 4) % 2 === 0;
   const pct = Math.ceil(battery) + ' %';
-  // label to the left of the bar when it clears a 5-digit score, otherwise inside the bar (narrow phones)
-  ctx.font = '700 ' + (28 * s) + 'px ' + FONT;
-  const scoreEnd = 18 * s + ctx.measureText('Skóre: 99999').width;
-  ctx.font = '700 ' + (18 * s * bkw) + 'px ' + FONT;
-  const labelOut = bx - 8 * bs - ctx.measureText('Baterie').width > scoreEnd + 10 * s;
-  if (labelOut) text('Baterie', bx - 8 * bs, by + bh / 2, 18 * s * bkw, low ? '#ff6b5b' : '#fff', 'right');
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(bx - 2, by - 2, bw + 4, bh + 4, 5 * bs); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5 * bs; rr(bx, by, bw, bh, 4 * bs); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(bx + bw + 1, by + bh * 0.3, 4 * bs, bh * 0.4);
+  ctx.fillStyle = 'rgba(0,0,0,0.48)'; rr(bx - 2, by - 2, bw + 4, bh + 4, 6); ctx.fill();
   if (blinkOn && battery > 0) {
+    const iw = bw - 2 * pad, ih = bh - 2 * pad;
+    const fillW = Math.max(2, iw * Math.min(100, battery) / 100); // clean 0..100 % fill (ready to split into Overcharge zones later)
     ctx.fillStyle = battery > 50 ? '#3ccf4e' : (battery > 20 ? '#ffd23f' : '#ff4d4d');
-    rr(bx + 2 * bs, by + 2 * bs, Math.max(2, (bw - 4 * bs) * battery / 100), bh - 4 * bs, 2 * bs); ctx.fill();
+    rr(bx + pad, by + pad, fillW, ih, 3); ctx.fill();
   }
-  text(labelOut ? pct : 'Baterie ' + pct, bx + bw / 2, by + bh / 2 + 0.5, 12 * s * bk, labelOut || !low ? '#fff' : '#ffd0c8');
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.6, 1.8 * s); rr(bx, by, bw, bh, 5); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; rr(bx + bw + 1, by + bh * 0.28, nubW, bh * 0.44, 1.5); ctx.fill();
+  text('Baterie ' + pct, bx + bw / 2, by + bh / 2 + 0.5, Math.max(13, 15 * s), low ? '#ffd0c8' : '#fff');
+  return { bx, by, bw, bh };
+}
 
-  // debuff bars: countdown of the remaining "Opilost" / "Olej" time, same style as the battery bar.
-  // Centred at one third of the screen height, 80 % of the screen width, label centred above it; a second one goes below.
+function drawHUDInner() {
+  const s = ui();
+  const batt = drawBatteryBar(s);
+  const lx = batt.bx;
+  const row2Y = Math.max(60, batt.by + batt.bh + 22 * s);
+
+  // left column below battery: Skóre, Lajky, optional Helma (labels stay fixed on the left)
+  text('Skóre: ' + score, lx, row2Y, 26 * s, '#fff', 'left');
+  const ly = row2Y + 30 * s, hr = 10 * s;
+  ctx.save();
+  rr(lx, ly - hr, hr * 2, hr * 2, hr * 0.55); ctx.fillStyle = igGradient(lx, ly + hr, lx + hr * 2, ly - hr); ctx.fill();
+  heartPath(lx + hr, ly, hr * 0.55); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.restore();
+  text('Lajky: ' + likeCount, lx + hr * 2 + 7 * s, ly, 22 * s, '#ffb3d9', 'left');
+  if (save.shields > 0) text('Helma ×' + save.shields, lx, row2Y + 56 * s, 19 * s, '#9fe8ff', 'left');
+
+  // right column below #btnPause: mechanical odometer (odometer.js)
+  drawOdometer();
+
+  // buff/debuff bars: positioned halfway between top HUD and the old 1/3-height spot so 2-3 bars stay clear of the road
   if (state === STATE.PLAY) {
     let row = 0;
     if (viralT > 0) debuffBar('VIRÁL', '#ff9ae0', '#d91b7a', '#ff5eb8', viralT, VIRAL_T, row++, 'magnet');
@@ -68,8 +73,14 @@ function drawHUDInner() {
   }
 }
 function debuffBar(label, labelCol, c0, c1, tLeft, tFull, row, icon) {
-  const dw = W * 0.8, dh = Math.max(24, Math.min(40, dw * 0.045));
-  const dx = (W - dw) / 2, dy = H / 3 - 1.5 * dh - safeTop - dh / 2 + row * dh * 2.4; // centre 1.5 bar heights above H/3
+  const s = ui(), dw = W * 0.8, dh = Math.max(24, Math.min(40, dw * 0.045));
+  const bh = Math.max(24, Math.round(24 * s)), by = Math.max(10, 26 - bh / 2);
+  const row2Y = Math.max(60, by + bh + 22 * s);
+  const hudBottom = row2Y + (save.shields > 0 ? 66 : 42) * s; // clears Lajky / Helma on the left and odometer on the right
+  const refTop = 121.1 * s; // approved mobile reference height
+  const oldDy = H / 3 - 2 * dh - safeTop;
+  const baseDy = Math.max(hudBottom + dh * 1.15, (refTop + oldDy) / 2);
+  const dx = (W - dw) / 2, dy = baseDy + row * dh * 2.15;
   const dk = dh / 16; // scale of radii and insets relative to the original 16 px bar
   if (icon === 'magnet') {
     const isz = dh * 1.15;

@@ -193,7 +193,7 @@ function update(dt) {
   battery -= BATT_DRAIN * (1 - 0.05 * save.batt) * dt;
   if (battery <= 0) { battery = 0; gameOver('Došla baterie!'); return; }
   distance += dz * 1.0;
-  score = Math.floor(distance) + likeCount * 10;
+  score = Math.floor(distance) + likeCount * 100;
 
   // oil on the tyres: lane changes are slow and wobbly for a while
   if (slipT > 0) slipT = Math.max(0, slipT - dt);
@@ -330,7 +330,7 @@ function update(dt) {
       : (Math.abs(c.z) < 0.9 && Math.abs(c.x - player.x) < 0.55 && player.jumpY < 1.3);
     if (hit) {
       c.got = true; likeCount++; save.stats.totalLikes++; sfx.like();
-      score = Math.floor(distance) + likeCount * 10;
+      score = Math.floor(distance) + likeCount * 100;
       const py = c.fly ? c.fy : 0.8;
       for (let i = 0; i < 6; i++) particles.push({
         x: c.x, y: py, z: Math.max(0, c.z),
