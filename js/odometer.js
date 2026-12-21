@@ -13,8 +13,12 @@ function odoGeom() {
   const s = ui();
   const cw = 15.5 * s, ch = 23 * s, gap = 1.7 * s, pad = 3.6 * s;
   const ww = ODO_N * cw + (ODO_N - 1) * gap;
-  const fw = ww + 2 * pad, fh = ch + 2 * pad;
-  return { s, cw, ch, gap, pad, ww, fw, fh, x: 18 * s, y: 106 * s - fh / 2, uw: 20 * s, key: s.toFixed(3) };
+  const fw = ww + 2 * pad, fh = ch + 2 * pad, uw = 20 * s;
+  const bh = Math.max(24, Math.round(24 * s));
+  const by = Math.max(10, 26 - bh / 2);
+  const row2Y = Math.max(60, by + bh + 22 * s);
+  // right-aligned flush with #btnPause (right: 10 px), level with the Skóre row on the left
+  return { s, cw, ch, gap, pad, ww, fw, fh, x: W - 10 - (fw + uw), y: row2Y - fh / 2, uw, key: s.toFixed(3) };
 }
 
 // wheel positions (0..10, fractional = between two digits), index 0 = units. A higher wheel turns only while every lower one goes 9 -> 0.

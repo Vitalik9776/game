@@ -64,7 +64,7 @@ function renderSheet() {
       '<h3>Na klávesnici</h3><ul class="keys">' +
       '<li><em>← → / A D</em> – změna pruhu</li><li><em>↑ / W / mezerník</em> – skok, <em>↓ / S</em> – rychlý dopad</li><li><em>Esc / P</em> – pauza</li></ul>' +
       '<h3>Pravidla</h3><ul class="keys">' +
-      '<li>Sbírej <em>lajky</em> (+10 bodů) – utratíš je v obchodě.</li>' +
+      '<li>Sbírej <em>lajky</em> (+100 bodů) – utratíš je v obchodě.</li>' +
       '<li>Baterie se vybíjí, dobíjej ji <em>powerbankami</em>.</li>' +
       '<li>Vyhýbej se lidem, popelnicím a autům v protisměru. <em>Lahve</em> tě opijí: zpomalí tě a prohodí ovládání.</li>' +
       '<li>Na <em>olejové skvrně</em> ti chvíli kloužou kola – pruh měníš pomalu.</li>' +
