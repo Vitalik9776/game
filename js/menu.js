@@ -3,7 +3,7 @@
 // ---------- Menu / overlay UI (HTML on top of the canvas) ----------
 const $ = id => document.getElementById(id);
 const HEART = '<svg class="ic"><use href="#i-heart"/></svg>';
-let sheetKind = '', statsTab = 'stats';
+let sheetKind = '', statsTab = 'stats', resetArmed = false;
 function sheetOpen() { return sheetKind !== ''; }
 function syncUI() {
   $('menu').classList.toggle('on', state === STATE.START);
@@ -52,13 +52,32 @@ function renderShopSection(cat) {
   });
   return out;
 }
+function permRefundTotal() {
+  let total = 0;
+  SHOP.forEach(function (it) {
+    if (it.cat !== 'perm' || !(save[it.k] > 0)) return;
+    for (let l = 0; l < save[it.k]; l++) total += it.cost(l);
+  });
+  return total;
+}
+function renderResetRow() {
+  const refund = permRefundTotal();
+  const desc = refund > 0 ? 'Vrátí všechny trvalé úrovně na 0 a připíše +' + refund + ' lajků zpět. Zásoby na jízdu zůstanou.'
+                          : 'Nemáš žádná nakoupená trvalá vylepšení.';
+  let btn;
+  if (refund === 0) btn = '<button class="btn sm off" data-reset-perm="1" disabled>Reset</button>';
+  else if (!resetArmed) btn = '<button class="btn sm" data-reset-perm="1">Reset</button>';
+  else btn = '<button class="btn sm" data-reset-perm="1" style="background:#d93848;color:#fff">Potvrdit +' + HEART + ' ' + refund + '</button>';
+  return '<h3>Testování / Reset</h3><div class="it"><div class="tx"><b>Reset trvalých vylepšení</b><small>' + desc +
+    (resetArmed && refund > 0 ? ' <b style="color:#d93848">Klikni znovu pro potvrzení.</b>' : '') + '</small></div>' + btn + '</div>';
+}
 function renderSheet() {
   let title = '', html = '';
   if (sheetKind === 'shop') {
     title = 'Obchod';
     html = '<div class="it"><div class="tx"><small>Lajky z jízd tu utratíš za trvalá vylepšení i zásoby na jízdu.</small></div><div class="chip likes">' + HEART + save.likes + '</div></div>' +
       '<h3>Trvalá vylepšení</h3>' + renderShopSection('perm') +
-      '<h3>Zásoby na jízdu</h3>' + renderShopSection('cons');
+      '<h3>Zásoby na jízdu</h3>' + renderShopSection('cons') + renderResetRow();
   } else if (sheetKind === 'missions') {
     title = 'Mise';
     MISSIONS.forEach(function (m, i) {
@@ -97,8 +116,8 @@ function renderSheet() {
   $('sheetT').textContent = title;
   $('sheetB').innerHTML = html;
 }
-function openSheet(kind) { sheetKind = kind; renderSheet(); $('sheetB').scrollTop = 0; syncUI(); }
-function closeSheet() { sheetKind = ''; syncUI(); }
+function openSheet(kind) { resetArmed = false; sheetKind = kind; renderSheet(); $('sheetB').scrollTop = 0; syncUI(); }
+function closeSheet() { resetArmed = false; sheetKind = ''; syncUI(); }
 
 // like in arcade runners: tap anywhere on the menu (outside its buttons) to start
 $('menu').addEventListener('click', function (e) { if (!e.target.closest('button, .diff')) startGame(); });
@@ -143,6 +162,17 @@ document.querySelectorAll('[data-sheet]').forEach(function (b) {
 $('sheetB').addEventListener('click', function (e) {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
+  if (b.dataset.resetPerm !== undefined) {
+    const refund = permRefundTotal();
+    if (refund <= 0) { resetArmed = false; }
+    else if (!resetArmed) { resetArmed = true; sfx.ui(); buzz(10); }
+    else {
+      SHOP.forEach(function (it) { if (it.cat === 'perm') save[it.k] = 0; });
+      save.likes += refund; resetArmed = false; persist(); sfx.buy(); buzz(25);
+    }
+    renderSheet(); syncUI(); return;
+  }
+  resetArmed = false;
   if (b.dataset.buy !== undefined) {
     const it = SHOP[+b.dataset.buy], lvl = save[it.k];
     if (lvl >= it.max || save.likes < it.cost(lvl)) return;
